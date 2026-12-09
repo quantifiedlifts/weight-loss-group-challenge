@@ -3,3 +3,5 @@ dist
 .env
 android/keys/
 android/build/wlc-v1/
+.venv/
+android/build/

@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { DEMO_MEMBERS, downloadDemoCsv } from '../lib/demoData'
 import { getDisplayPrefs, setFontPref, setThemePref, type FontSizePref, type ThemePref } from '../lib/display'
+import DemoGroup from './DemoGroup'
+import Avatar from './Avatar'
 
 type Props = {
   onSignIn: () => void
   onCreateAccount: () => void
-  onExploreDemo: () => void
 }
 
 const INVITE_TEXT =
@@ -17,7 +17,7 @@ const INVITE_TEXT =
  * without an account. Static copy plus the example leaderboard only;
  * it never fetches or lists any real groups.
  */
-export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }: Props) {
+export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
   const [copied, setCopied] = useState(false)
   const [fontPref, setFontPrefState] = useState<FontSizePref>(() => getDisplayPrefs().font)
   const [themePref, setThemePrefState] = useState<ThemePref>(() => getDisplayPrefs().theme)
@@ -67,44 +67,51 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
         <p className="small muted" style={{ marginTop: 12 }}>
           Ranked by % lost · Private or public · Phone + web
         </p>
+        <div className="stat-row" aria-label="Example group">
+          <div className="stat">
+            <strong>3</strong>
+            <span>members</span>
+          </div>
+          <div className="stat">
+            <strong>2 of 3</strong>
+            <span>weighed in this week</span>
+          </div>
+          <div className="stat">
+            <strong>Week 6</strong>
+            <span>of 13</span>
+          </div>
+        </div>
+        <p className="small muted" style={{ marginTop: 8 }}>
+          Example group — not real people.
+        </p>
         <p className="small">
           Going solo? Track your own weight weekly without a group — same %
           math, just you vs you.
         </p>
       </div>
 
-      <div className="card" id="leaderboard">
-        <h2>Example leaderboard</h2>
+      <div id="leaderboard">
+        <DemoGroup onCreateAccount={onCreateAccount} />
+      </div>
+
+      <div className="card" id="weekly">
+        <h2>Every week</h2>
         <p className="small muted" style={{ marginTop: -6 }}>
-          Your Group — Week 6 of 13 · Next weigh-in in 2d 14h · Example data,
-          not real people.
+          Example week — Week 6 of 13 · Next weigh-in in 2d 14h
         </p>
-        {DEMO_MEMBERS.map((m) => (
-          <div className="leader-row" key={m.rank}>
-            <div className="leader-rank">{m.rank}</div>
-            <div className="leader-main">
-              <div className="leader-name">
-                {m.name} <span className="badge accent">{m.note}</span>
-              </div>
-              <div className="leader-sub">
-                {m.thisWeek} this week · {m.overall} overall
-                {m.back !== '—' && ` · ${m.back}`}
-              </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Avatar name="Alex R." size={36} />
+          <Avatar name="Sam K." size={36} />
+          <div>
+            <div>
+              <strong>2 of 3 weighed in</strong>
             </div>
+            <div className="small muted">Alex R. −0.71% · Sam K. −0.95% this week</div>
           </div>
-        ))}
-        <div className="btn-row">
-          <button className="btn" type="button" onClick={onExploreDemo}>
-            Explore the demo group
-          </button>
-          <button className="btn btn-secondary" type="button" onClick={downloadDemoCsv}>
-            Download CSV
-          </button>
         </div>
-        <p className="small muted" style={{ marginTop: 12 }}>
-          No account needed to look around — the demo group is the real app
-          with example data. Weigh-ins, check-ins, the pot and the members
-          list are all in there.
+        <p className="small" style={{ marginTop: 12 }}>
+          One weigh-in per week. Post your scale photo in the group chat as
+          proof.
         </p>
       </div>
 
@@ -133,6 +140,16 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
       </div>
 
       <div className="card">
+        <h2>After the competition</h2>
+        <p>
+          When the competition ends, the group doesn&apos;t have to. Stay in
+          the group, weigh in whenever you want, and keep each other
+          accountable to keep the weight off. The competition turns into a
+          support group — no winner, no pot, no deadline, just the group.
+        </p>
+      </div>
+
+      <div className="card">
         <h2>Why % beats lbs</h2>
         <p>
           A 250 lb person losing 10 lb is <strong>4.0%</strong>. A 180 lb
@@ -144,36 +161,26 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
       </div>
 
       <div className="card">
-        <h2>What you get</h2>
+        <h2>What&apos;s included</h2>
+        <p>
+          Lose the most %, take the pot.
+        </p>
         <ul>
           <li>
-            <strong>Leaderboard</strong> — live ranking by % or lbs lost, with
+            <strong>Weekly weigh-in</strong> — one per week, with a scale
+            photo in the group chat as proof.
+          </li>
+          <li>
+            <strong>% leaderboard</strong> — ranked by percentage lost, with
             each member&apos;s goal % on show.
           </li>
           <li>
-            <strong>Weigh-ins</strong> — one per period, with a prompt to post
-            your scale photo in the group chat.
+            <strong>Pot tracking</strong> — who paid, how much is in, winner
+            takes all. Zero cut.
           </li>
           <li>
             <strong>Gym, walk and run check-ins</strong> — one tap, and the
             whole group sees it. Hand out 💪 props.
-          </li>
-          <li>
-            <strong>Fasting clock</strong> — start a fast and watch the timer
-            run. Your groups see you fasting live.
-          </li>
-          <li>
-            <strong>Pot tracking</strong> — who paid, how much is in, and the
-            admin marks payments. The app never holds money.
-          </li>
-          <li>
-            <strong>Measurements</strong> — six standard spots (waist, chest,
-            hips, arm, thigh, neck), with your total inches and inches down
-            on your profile.
-          </li>
-          <li>
-            <strong>Solo tracking</strong> — log your weight weekly without a
-            group. Same % math, just you vs you.
           </li>
         </ul>
       </div>

@@ -193,7 +193,6 @@ export default function App() {
             <LandingPage
               onSignIn={() => setView({ name: 'auth', mode: 'signin' })}
               onCreateAccount={() => setView({ name: 'auth', mode: 'signup' })}
-              onExploreDemo={() => setView({ name: 'demo' })}
             />
           </>
         )

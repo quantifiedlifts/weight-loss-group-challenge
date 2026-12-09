@@ -685,3 +685,26 @@ textarea {
 #faq {
   scroll-margin-top: 64px;
 }
+
+/* Hero trust numbers: one-line pitch stats (example group). */
+.stat-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.stat {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.stat strong {
+  display: block;
+  font-size: calc(20px * var(--fs, 1));
+}
+
+.stat span {
+  font-size: calc(12px * var(--fs, 1));
+  color: var(--muted);
+}

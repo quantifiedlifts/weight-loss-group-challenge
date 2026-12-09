@@ -3,7 +3,7 @@ import { DEMO_MEMBERS, downloadDemoCsv } from '../lib/demoData'
 import Avatar from './Avatar'
 
 type Props = {
-  onBack: () => void
+  onBack?: () => void
   onCreateAccount: () => void
 }
 
@@ -24,9 +24,11 @@ export default function DemoGroup({ onBack, onCreateAccount }: Props) {
 
   return (
     <div>
-      <button className="link-btn" type="button" onClick={onBack}>
-        ← Back to home
-      </button>
+      {onBack && (
+        <button className="link-btn" type="button" onClick={onBack}>
+          ← Back to home
+        </button>
+      )}
 
       <div className="card" style={{ marginTop: 12 }}>
         <div className="notice" style={{ marginBottom: 12 }}>

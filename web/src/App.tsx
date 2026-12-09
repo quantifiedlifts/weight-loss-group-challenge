@@ -39,16 +39,55 @@ export default function App() {
   // True while the session came from a password-reset link: show the
   // set-a-new-password screen instead of the groups list.
   const [recovery, setRecovery] = useState(false)
+  // Shown on the landing page when a reset link could not be used.
+  const [recoveryError, setRecoveryError] = useState('')
+
+  /**
+   * Handle auth links landing on the site (password reset, email confirm).
+   * The Supabase client rejects a callback whose flow doesn't match its
+   * own, so the app exchanges the code / sets the session itself instead
+   * of silently dropping the user on the landing page. Returns true if a
+   * callback was handled.
+   */
+  async function handleAuthCallback(): Promise<boolean> {
+    if (!supabase) return false
+    const url = new URL(window.location.href)
+    const code = url.searchParams.get('code')
+    if (code) {
+      const { error } = await supabase.auth.exchangeCodeForSession(code)
+      // Strip the one-time code so a reload doesn't re-exchange it.
+      window.history.replaceState(null, '', url.pathname)
+      if (error) {
+        // e.g. the link was opened in a different browser than the one
+        // that requested it, so the PKCE verifier isn't here.
+        setRecoveryError(
+          'That reset link could not be used — open it in the same browser you requested it from, or request a new reset email.',
+        )
+        return false
+      }
+      return true
+    }
+    const hash = new URLSearchParams(url.hash.slice(1))
+    const accessToken = hash.get('access_token')
+    if (accessToken) {
+      const { error } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: hash.get('refresh_token') ?? '',
+      })
+      window.history.replaceState(null, '', url.pathname)
+      if (error) return false
+      if (hash.get('type') === 'recovery') setRecovery(true)
+      return true
+    }
+    return false
+  }
 
   useEffect(() => {
     if (!supabase) {
       setChecking(false)
       return
     }
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      setChecking(false)
-    })
+    // Subscribe first: the callback exchange below fires PASSWORD_RECOVERY.
     const { data: listener } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)
       if (event === 'PASSWORD_RECOVERY') setRecovery(true)
@@ -59,7 +98,14 @@ export default function App() {
         setView((v) => (v.name === 'join' ? v : { name: 'landing' }))
       }
     })
+    ;(async () => {
+      await handleAuthCallback()
+      const { data } = await supabase.auth.getSession()
+      setSession(data.session)
+      setChecking(false)
+    })()
     return () => listener.subscription.unsubscribe()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function signOut() {
@@ -131,10 +177,17 @@ export default function App() {
             onBack={() => setView({ name: 'landing' })}
           />
         ) : (
-          <LandingPage
-            onSignIn={() => setView({ name: 'auth', mode: 'signin' })}
-            onCreateAccount={() => setView({ name: 'auth', mode: 'signup' })}
-          />
+          <>
+            {recoveryError && (
+              <div className="card">
+                <div className="error">{recoveryError}</div>
+              </div>
+            )}
+            <LandingPage
+              onSignIn={() => setView({ name: 'auth', mode: 'signin' })}
+              onCreateAccount={() => setView({ name: 'auth', mode: 'signup' })}
+            />
+          </>
         )
       ) : view.name === 'create' ? (
         <CreateGroup

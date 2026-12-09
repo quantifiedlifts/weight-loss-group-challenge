@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabase'
 import type { Group, LeaderboardEntry, Profile, UnitPref } from '../lib/types'
 import { displayToKg, formatWeight, kgToDisplay } from '../lib/units'
 import { formatTotal, inchesDown, type SoloMeasurement } from '../lib/solo'
+import { processAvatarFile } from '../lib/avatar'
+import { getDisplayPrefs, setFontPref, setThemePref, type FontSizePref, type ThemePref } from '../lib/display'
+import Avatar from './Avatar'
 import FastingClock from './FastingClock'
 
 /**
@@ -29,6 +32,56 @@ export default function ProfileScreen({ user }: { user: User }) {
   const [pwError, setPwError] = useState('')
   const [pwNotice, setPwNotice] = useState('')
   const [pwBusy, setPwBusy] = useState(false)
+  const [avatarBusy, setAvatarBusy] = useState(false)
+  const [fontPref, setFontPrefState] = useState<FontSizePref>(() => getDisplayPrefs().font)
+  const [themePref, setThemePrefState] = useState<ThemePref>(() => getDisplayPrefs().theme)
+
+  async function onAvatarFile(file: File) {
+    if (!supabase) return
+    setError('')
+    setNotice('')
+    setAvatarBusy(true)
+    try {
+      const blob = await processAvatarFile(file)
+      const path = `${user.id}/avatar.jpg`
+      const { error: upErr } = await supabase.storage
+        .from('avatars')
+        .upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
+      if (upErr) throw new Error(upErr.message)
+      const { data } = supabase.storage.from('avatars').getPublicUrl(path)
+      // Cache-bust so a replaced photo shows at once instead of the old one.
+      const url = `${data.publicUrl}?v=${Date.now()}`
+      const { error: dbErr } = await supabase
+        .from('profiles')
+        .update({ avatar_url: url })
+        .eq('id', user.id)
+      if (dbErr) throw new Error(dbErr.message)
+      setNotice('Photo updated.')
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not upload that photo.')
+    }
+    setAvatarBusy(false)
+  }
+
+  async function removeAvatar() {
+    if (!supabase) return
+    setError('')
+    setNotice('')
+    setAvatarBusy(true)
+    await supabase.storage.from('avatars').remove([`${user.id}/avatar.jpg`])
+    const { error } = await supabase
+      .from('profiles')
+      .update({ avatar_url: null })
+      .eq('id', user.id)
+    setAvatarBusy(false)
+    if (error) {
+      setError(error.message)
+      return
+    }
+    setNotice('Photo removed.')
+    await load()
+  }
 
   async function load() {
     if (!supabase) return
@@ -154,6 +207,44 @@ export default function ProfileScreen({ user }: { user: User }) {
         <h2>Profile</h2>
         {error && <div className="error">{error}</div>}
         {notice && <div className="notice">{notice}</div>}
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 16 }}>
+          <Avatar
+            name={displayName || profile.display_name}
+            avatarUrl={profile.avatar_url}
+            size={72}
+          />
+          <div>
+            <label className="btn-secondary" htmlFor="profile-avatar">
+              {avatarBusy ? 'Uploading…' : 'Choose photo'}
+            </label>
+            <input
+              id="profile-avatar"
+              type="file"
+              accept="image/*"
+              hidden
+              disabled={avatarBusy}
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) void onAvatarFile(f)
+                e.target.value = ''
+              }}
+            />
+            {profile.avatar_url && (
+              <button
+                type="button"
+                className="link-btn"
+                style={{ marginLeft: 12 }}
+                disabled={avatarBusy}
+                onClick={() => void removeAvatar()}
+              >
+                Remove photo
+              </button>
+            )}
+            <p className="small muted" style={{ margin: '8px 0 0' }}>
+              Shown on the leaderboard. No photo? Your initials show instead.
+            </p>
+          </div>
+        </div>
         <form onSubmit={save}>
           <label htmlFor="profile-name">Display name</label>
           <input
@@ -210,6 +301,45 @@ export default function ProfileScreen({ user }: { user: User }) {
             {busy ? 'Saving…' : 'Save profile'}
           </button>
         </form>
+      </div>
+
+      <div className="card">
+        <h2>Display</h2>
+        <label>Text size</label>
+        <div className="segmented">
+          {(['normal', 'large', 'xl'] as FontSizePref[]).map((f) => (
+            <button
+              key={f}
+              type="button"
+              className={fontPref === f ? 'selected' : ''}
+              onClick={() => {
+                setFontPref(f)
+                setFontPrefState(f)
+              }}
+            >
+              {f === 'normal' ? 'Normal' : f === 'large' ? 'Large' : 'Extra large'}
+            </button>
+          ))}
+        </div>
+        <label>Theme</label>
+        <div className="segmented">
+          {(['light', 'dark'] as ThemePref[]).map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={themePref === t ? 'selected' : ''}
+              onClick={() => {
+                setThemePref(t)
+                setThemePrefState(t)
+              }}
+            >
+              {t === 'light' ? 'Light' : 'Dark'}
+            </button>
+          ))}
+        </div>
+        <p className="small muted" style={{ margin: '8px 0 0' }}>
+          Saved on this device only — your phone and laptop can look different.
+        </p>
       </div>
 
       <div className="card">

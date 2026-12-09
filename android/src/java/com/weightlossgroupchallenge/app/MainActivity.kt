@@ -36,14 +36,33 @@ class MainActivity : Activity() {
     private lateinit var headerBar: LinearLayout
     private val stack = ArrayDeque<Screen>()
 
+    // Photo picker: one pending callback at a time (profile avatar).
+    private var pickImageCallback: ((android.net.Uri?) -> Unit)? = null
+
+    fun pickImage(cb: (android.net.Uri?) -> Unit) {
+        pickImageCallback = cb
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
+        startActivityForResult(Intent.createChooser(intent, "Choose photo"), 9001)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 9001) {
+            val cb = pickImageCallback
+            pickImageCallback = null
+            cb?.invoke(if (resultCode == Activity.RESULT_OK) data?.data else null)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Display.load(this)
         supa = Supa(this)
         api = Api(supa)
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(Color.parseColor("#f6f8f5"))
+        root.setBackgroundColor(Theme.bg)
         root.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         // Edge-to-edge (targetSdk 36): the status bar overlays the top of
         // the window, so pad the root below it — otherwise the header
@@ -56,24 +75,24 @@ class MainActivity : Activity() {
         headerBar = LinearLayout(this)
         headerBar.orientation = LinearLayout.HORIZONTAL
         headerBar.gravity = Gravity.CENTER_VERTICAL
-        headerBar.setBackgroundColor(Color.WHITE)
+        headerBar.setBackgroundColor(Theme.surface)
         val hp = dp(12)
         headerBar.setPadding(hp, dp(10), hp, dp(10))
         headerBar.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
         val title = TextView(this)
         title.text = "Weight Loss Group Challenge"
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(18f))
         title.setTypeface(null, android.graphics.Typeface.BOLD)
-        title.setTextColor(Color.parseColor("#178a4c"))
+        title.setTextColor(Theme.accent)
         val tlp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         title.layoutParams = tlp
         headerBar.addView(title)
 
         headerProfile = TextView(this)
         headerProfile.text = "Profile"
-        headerProfile.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        headerProfile.setTextColor(Color.parseColor("#178a4c"))
+        headerProfile.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(15f))
+        headerProfile.setTextColor(Theme.accent)
         headerProfile.setTypeface(null, android.graphics.Typeface.BOLD)
         headerProfile.setPadding(dp(8), dp(4), dp(8), dp(4))
         headerProfile.setOnClickListener { push(ProfileScreen(this)) }
@@ -81,8 +100,8 @@ class MainActivity : Activity() {
 
         headerSignOut = TextView(this)
         headerSignOut.text = "Sign out"
-        headerSignOut.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        headerSignOut.setTextColor(Color.parseColor("#178a4c"))
+        headerSignOut.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(15f))
+        headerSignOut.setTextColor(Theme.accent)
         headerSignOut.setPadding(dp(8), dp(4), dp(4), dp(4))
         headerSignOut.setOnClickListener {
             confirm("Sign out?", "You will need to sign in again to see your groups.") {

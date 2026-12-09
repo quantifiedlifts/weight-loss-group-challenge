@@ -72,9 +72,9 @@ fun Context.card(): LinearLayout {
     val c = LinearLayout(this)
     c.orientation = LinearLayout.VERTICAL
     val bg = GradientDrawable()
-    bg.setColor(Color.WHITE)
+    bg.setColor(Theme.surface)
     bg.cornerRadius = dp(12).toFloat()
-    bg.setStroke(dp(1), Color.parseColor("#dfe7df"))
+    bg.setStroke(dp(1), Theme.border)
     c.background = bg
     val p = dp(16)
     c.setPadding(p, p, p, p)
@@ -93,9 +93,9 @@ fun Context.vspace(hDp: Int): View {
 fun Context.title(text: String, sizeSp: Float = 20f): TextView {
     val t = TextView(this)
     t.text = text
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(sizeSp))
     t.setTypeface(null, Typeface.BOLD)
-    t.setTextColor(Color.parseColor("#1a2b22"))
+    t.setTextColor(Theme.text)
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, 0, 0, dp(4))
     t.layoutParams = lp
@@ -105,8 +105,8 @@ fun Context.title(text: String, sizeSp: Float = 20f): TextView {
 fun Context.sub(text: String, sizeSp: Float = 14f): TextView {
     val t = TextView(this)
     t.text = text
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-    t.setTextColor(Color.parseColor("#6b7a70"))
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(sizeSp))
+    t.setTextColor(Theme.muted)
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, 0, 0, dp(8))
     t.layoutParams = lp
@@ -116,9 +116,9 @@ fun Context.sub(text: String, sizeSp: Float = 14f): TextView {
 fun Context.body(text: String, sizeSp: Float = 15f, bold: Boolean = false): TextView {
     val t = TextView(this)
     t.text = text
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(sizeSp))
     if (bold) t.setTypeface(null, Typeface.BOLD)
-    t.setTextColor(Color.parseColor("#1a2b22"))
+    t.setTextColor(Theme.text)
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, 0, 0, dp(6))
     t.layoutParams = lp
@@ -128,9 +128,9 @@ fun Context.body(text: String, sizeSp: Float = 15f, bold: Boolean = false): Text
 fun Context.label(text: String): TextView {
     val t = TextView(this)
     t.text = text
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(14f))
     t.setTypeface(null, Typeface.BOLD)
-    t.setTextColor(Color.parseColor("#1a2b22"))
+    t.setTextColor(Theme.text)
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, dp(10), 0, dp(4))
     t.layoutParams = lp
@@ -141,13 +141,13 @@ fun Context.input(hint: String, inputType: Int = InputType.TYPE_CLASS_TEXT): Edi
     val e = EditText(this)
     e.hint = hint
     e.inputType = inputType
-    e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-    e.setTextColor(Color.parseColor("#1a2b22"))
-    e.setHintTextColor(Color.parseColor("#9aa8a0"))
+    e.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(16f))
+    e.setTextColor(Theme.text)
+    e.setHintTextColor(Theme.hint)
     val bg = GradientDrawable()
-    bg.setColor(Color.WHITE)
+    bg.setColor(Theme.surface)
     bg.cornerRadius = dp(8).toFloat()
-    bg.setStroke(dp(1), Color.parseColor("#dfe7df"))
+    bg.setStroke(dp(1), Theme.border)
     e.background = bg
     val p = dp(12)
     e.setPadding(p, p, p, p)
@@ -160,12 +160,12 @@ fun Context.input(hint: String, inputType: Int = InputType.TYPE_CLASS_TEXT): Edi
 fun Context.primaryBtn(text: String, onClick: () -> Unit): Button {
     val b = Button(this)
     b.text = text
-    b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+    b.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(16f))
     b.setTypeface(null, Typeface.BOLD)
     b.setTextColor(Color.WHITE)
     b.isAllCaps = false
     val bg = GradientDrawable()
-    bg.setColor(Color.parseColor("#178a4c"))
+    bg.setColor(Theme.accent)
     bg.cornerRadius = dp(10).toFloat()
     b.background = bg
     val p = dp(12)
@@ -180,13 +180,13 @@ fun Context.primaryBtn(text: String, onClick: () -> Unit): Button {
 fun Context.secondaryBtn(text: String, onClick: () -> Unit): Button {
     val b = Button(this)
     b.text = text
-    b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-    b.setTextColor(Color.parseColor("#178a4c"))
+    b.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(15f))
+    b.setTextColor(Theme.accent)
     b.isAllCaps = false
     val bg = GradientDrawable()
-    bg.setColor(Color.WHITE)
+    bg.setColor(Theme.surface)
     bg.cornerRadius = dp(10).toFloat()
-    bg.setStroke(dp(1), Color.parseColor("#178a4c"))
+    bg.setStroke(dp(1), Theme.accent)
     b.background = bg
     val p = dp(12)
     b.setPadding(p, dp(10), p, dp(10))
@@ -200,8 +200,8 @@ fun Context.secondaryBtn(text: String, onClick: () -> Unit): Button {
 fun Context.linkBtn(text: String, onClick: () -> Unit): TextView {
     val t = TextView(this)
     t.text = text
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-    t.setTextColor(Color.parseColor("#178a4c"))
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(15f))
+    t.setTextColor(Theme.accent)
     t.setTypeface(null, Typeface.BOLD)
     t.setPadding(dp(4), dp(8), dp(4), dp(8))
     t.setOnClickListener { onClick() }
@@ -211,13 +211,13 @@ fun Context.linkBtn(text: String, onClick: () -> Unit): TextView {
 fun Context.badge(text: String, accent: Boolean = false): TextView {
     val t = TextView(this)
     t.text = text
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(12f))
     t.setTypeface(null, Typeface.BOLD)
     val bg = GradientDrawable()
-    bg.setColor(if (accent) Color.parseColor("#e6f4ec") else Color.parseColor("#eef2ee"))
+    bg.setColor(if (accent) Theme.accentSoft else Theme.raised)
     bg.cornerRadius = dp(12).toFloat()
     t.background = bg
-    t.setTextColor(if (accent) Color.parseColor("#0f6b39") else Color.parseColor("#6b7a70"))
+    t.setTextColor(if (accent) Theme.accentText else Theme.muted)
     t.setPadding(dp(8), dp(3), dp(8), dp(3))
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, 0, dp(6), dp(4))
@@ -225,9 +225,102 @@ fun Context.badge(text: String, accent: Boolean = false): TextView {
     return t
 }
 
+/** Avatar: photo if avatarUrl is set, otherwise initials in a coloured circle. */
+private val AVATAR_COLORS = intArrayOf(
+    0xFF178A4C.toInt(), 0xFF2E7D6B.toInt(), 0xFF5B7FA6.toInt(),
+    0xFF7A5EA8.toInt(), 0xFFA86A3C.toInt(), 0xFF8A5A7A.toInt()
+)
+
+fun avatarInitials(name: String): String {
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return "?"
+    if (parts.size == 1) return parts[0].take(2).uppercase()
+    return (parts[0][0].toString() + parts[1][0].toString()).uppercase()
+}
+
+fun avatarColor(name: String): Int {
+    var h = 0
+    for (ch in name) h = h * 31 + ch.code
+    return AVATAR_COLORS[(h and 0x7fffffff) % AVATAR_COLORS.size]
+}
+
+private val avatarBitmapCache = HashMap<String, android.graphics.Bitmap>()
+
+/** Circle avatar view. Loads the photo in the background; initials show until then (or forever, when no photo). */
+fun Context.avatarView(name: String, avatarUrl: String?, sizeDp: Int): android.widget.FrameLayout {
+    val size = dp(sizeDp)
+    val frame = android.widget.FrameLayout(this)
+    frame.layoutParams = LinearLayout.LayoutParams(size, size)
+    // roundedBg takes raw px, not dp: half the px size is a full circle.
+    val bg = roundedBg(avatarColor(name), size / 2)
+    frame.background = bg
+    val initialsTv = TextView(this)
+    initialsTv.text = avatarInitials(name)
+    initialsTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(sizeDp * 0.38f))
+    initialsTv.setTypeface(null, Typeface.BOLD)
+    initialsTv.setTextColor(Color.WHITE)
+    initialsTv.gravity = Gravity.CENTER
+    initialsTv.layoutParams = android.widget.FrameLayout.LayoutParams(size, size)
+    frame.addView(initialsTv)
+    if (!avatarUrl.isNullOrBlank()) {
+        val cached = avatarBitmapCache[avatarUrl]
+        val img = android.widget.ImageView(this)
+        img.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        img.background = roundedBg(avatarColor(name), size / 2)
+        img.clipToOutline = true
+        img.layoutParams = android.widget.FrameLayout.LayoutParams(size, size)
+        frame.addView(img)
+        if (cached != null) {
+            img.setImageBitmap(cached)
+            initialsTv.visibility = View.GONE
+        } else {
+            bg {
+                try {
+                    val bmp = android.graphics.BitmapFactory.decodeStream(java.net.URL(avatarUrl).openStream())
+                    if (bmp != null) {
+                        avatarBitmapCache[avatarUrl] = bmp
+                        ui { img.setImageBitmap(bmp); initialsTv.visibility = View.GONE }
+                    }
+                } catch (e: Exception) {
+                    // Photo failed to load — initials stay. Never crash a row over it.
+                }
+            }
+        }
+    }
+    return frame
+}
+
+/** Downscale a picked photo to a 256px JPEG byte array (~10–30 KB). */
+fun downscaleAvatar(ctx: Context, uri: android.net.Uri): ByteArray? {
+    return try {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+        }
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        var sample = 1
+        while (maxDim / sample > 512) sample *= 2
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = ctx.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, opts)
+        } ?: return null
+        val scale = minOf(1f, 256f / maxOf(bmp.width, bmp.height).toFloat())
+        val scaled = if (scale < 1f) {
+            android.graphics.Bitmap.createScaledBitmap(
+                bmp, (bmp.width * scale).toInt().coerceAtLeast(1),
+                (bmp.height * scale).toInt().coerceAtLeast(1), true
+            )
+        } else bmp
+        val out = java.io.ByteArrayOutputStream()
+        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out)
+        out.toByteArray()
+    } catch (e: Exception) {
+        null
+    }
+}
+
 /** A row of toggle buttons (segmented control). Returns the layout; selection handled by caller. */
-fun Context.segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout {
-    val row = LinearLayout(this)
+fun Context.segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout {    val row = LinearLayout(this)
     row.orientation = LinearLayout.HORIZONTAL
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, 0, 0, dp(4))
@@ -236,16 +329,16 @@ fun Context.segmented(options: List<String>, selected: Int, onPick: (Int) -> Uni
         val b = Button(this)
         b.text = label
         b.isAllCaps = false
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(14f))
         val bg = GradientDrawable()
         if (i == selected) {
-            bg.setColor(Color.parseColor("#178a4c"))
+            bg.setColor(Theme.accent)
             b.setTextColor(Color.WHITE)
         } else {
-            bg.setColor(Color.WHITE)
-            b.setTextColor(Color.parseColor("#1a2b22"))
+            bg.setColor(Theme.surface)
+            b.setTextColor(Theme.text)
         }
-        bg.setStroke(dp(1), Color.parseColor("#178a4c"))
+        bg.setStroke(dp(1), Theme.accent)
         bg.cornerRadius = dp(8).toFloat()
         b.background = bg
         val llp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -259,10 +352,10 @@ fun Context.segmented(options: List<String>, selected: Int, onPick: (Int) -> Uni
 
 fun Context.errorBox(): TextView {
     val t = TextView(this)
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-    t.setTextColor(Color.parseColor("#b3261e"))
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(14f))
+    t.setTextColor(Theme.errorText)
     val bg = GradientDrawable()
-    bg.setColor(Color.parseColor("#fdecea"))
+    bg.setColor(Theme.errorBg)
     bg.cornerRadius = dp(8).toFloat()
     t.background = bg
     t.setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -275,10 +368,10 @@ fun Context.errorBox(): TextView {
 
 fun Context.noticeBox(): TextView {
     val t = TextView(this)
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-    t.setTextColor(Color.parseColor("#0f6b39"))
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(14f))
+    t.setTextColor(Theme.accentText)
     val bg = GradientDrawable()
-    bg.setColor(Color.parseColor("#e6f4ec"))
+    bg.setColor(Theme.accentSoft)
     bg.cornerRadius = dp(8).toFloat()
     t.background = bg
     t.setPadding(dp(12), dp(10), dp(12), dp(10))

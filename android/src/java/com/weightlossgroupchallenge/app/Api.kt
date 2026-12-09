@@ -32,6 +32,15 @@ class Api(val supa: Supa) {
         }
     }
 
+    fun updateAvatarUrl(url: String?): Res<Unit> {
+        val body = JSONObject()
+            .put("avatar_url", if (url == null) JSONObject.NULL else url)
+        return when (val r = supa.rest("PATCH", "profiles", "id=${supa.eq(uid)}", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
     // ---- Groups ----
 
     fun listGroups(): Res<List<Group>> {
@@ -126,7 +135,7 @@ class Api(val supa: Supa) {
 
     fun listMembers(groupId: String): Res<List<Member>> {
         return when (val r = supa.restArr("GET", "group_members",
-            "select=group_id,user_id,joined_at,profiles(display_name)&group_id=${supa.eq(groupId)}&order=joined_at.asc")) {
+            "select=group_id,user_id,joined_at,profiles(display_name, avatar_url)&group_id=${supa.eq(groupId)}&order=joined_at.asc")) {
             is Res.Ok -> Res.Ok((0 until r.v.length()).map { Member.fromJson(r.v.getJSONObject(it)) })
             is Res.Err -> Res.Err(r.msg)
         }

@@ -66,6 +66,49 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 val notice = act.noticeBox()
                 card.addView(err)
                 card.addView(notice)
+                // Avatar: photo if set, initials otherwise.
+                val avatarRow = act.row()
+                avatarRow.addView(act.avatarView(p.displayName, p.avatarUrl, 72))
+                val avatarCol = act.column()
+                val chooseBtn = act.secondaryBtn("Choose photo") {}
+                avatarCol.addView(chooseBtn)
+                if (p.avatarUrl != null) {
+                    val removeBtn = act.linkBtn("Remove photo") {}
+                    avatarCol.addView(removeBtn)
+                    removeBtn.setOnClickListener {
+                        removeBtn.isEnabled = false
+                        bg {
+                            act.supa.deleteAvatar()
+                            when (val r = act.api.updateAvatarUrl(null)) {
+                                is Res.Ok -> ui { notice.showNotice("Photo removed."); load() }
+                                is Res.Err -> ui { removeBtn.isEnabled = true; err.showError(r.msg) }
+                            }
+                        }
+                    }
+                }
+                avatarCol.addView(act.sub("Shown on the leaderboard. No photo? Your initials show instead."))
+                avatarRow.addView(avatarCol)
+                card.addView(avatarRow)
+                chooseBtn.setOnClickListener {
+                    act.pickImage { uri ->
+                        if (uri == null) return@pickImage
+                        chooseBtn.isEnabled = false
+                        bg {
+                            val bytes = downscaleAvatar(act, uri)
+                            if (bytes == null) {
+                                ui { chooseBtn.isEnabled = true; err.showError("Could not read that photo.") }
+                                return@bg
+                            }
+                            when (val up = act.supa.uploadAvatar(bytes)) {
+                                is Res.Ok -> when (val r = act.api.updateAvatarUrl(up.v)) {
+                                    is Res.Ok -> ui { notice.showNotice("Photo updated."); load() }
+                                    is Res.Err -> ui { chooseBtn.isEnabled = true; err.showError(r.msg) }
+                                }
+                                is Res.Err -> ui { chooseBtn.isEnabled = true; err.showError(up.msg) }
+                            }
+                        }
+                    }
+                }
                 card.addView(act.label("Display name"))
                 val nameInput = act.input(p.displayName)
                 card.addView(nameInput)
@@ -117,6 +160,25 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     }
                 }
                 col.addView(card)
+
+                // Display: text size + light/dark theme (device-local).
+                val displayCard = act.card()
+                displayCard.addView(act.title("Display", 17f))
+                displayCard.addView(act.label("Text size"))
+                val sizes = listOf("Normal", "Large", "Extra large")
+                val scales = listOf(1f, 1.15f, 1.3f)
+                val curScale = scales.indexOf(Display.fontScale).let { if (it < 0) 0 else it }
+                displayCard.addView(act.segmented(sizes, curScale) { i ->
+                    Display.save(act, scales[i], Display.dark)
+                    act.recreate()
+                })
+                displayCard.addView(act.label("Theme"))
+                displayCard.addView(act.segmented(listOf("Light", "Dark"), if (Display.dark) 1 else 0) { i ->
+                    Display.save(act, Display.fontScale, i == 1)
+                    act.recreate()
+                })
+                displayCard.addView(act.sub("Saved on this device only — your phone and tablet can look different."))
+                col.addView(displayCard)
 
                 val pwCard = act.card()
                 pwCard.addView(act.title("Change password", 17f))
@@ -213,9 +275,9 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 val fastErr = act.errorBox()
                 fastCard.addView(fastErr)
                 val timerTv = TextView(act)
-                timerTv.setTextSize(28f)
+                timerTv.setTextSize(Display.sp(28f))
                 timerTv.setTypeface(null, android.graphics.Typeface.BOLD)
-                timerTv.setTextColor(android.graphics.Color.parseColor("#1a2b22"))
+                timerTv.setTextColor(Theme.text)
                 var fast = openFast
                 val fastSub = act.sub("")
                 val fastBtn = act.primaryBtn(if (fast != null) "Stop fast" else "Start a fast") {}

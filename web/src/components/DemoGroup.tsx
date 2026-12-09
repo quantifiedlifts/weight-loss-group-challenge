@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { DEMO_MEMBERS, downloadDemoCsv } from '../lib/demoData'
+import Avatar from './Avatar'
 
 type Props = {
   onBack: () => void
@@ -65,6 +66,7 @@ export default function DemoGroup({ onBack, onCreateAccount }: Props) {
           {DEMO_MEMBERS.map((m) => (
             <div className="leader-row" key={m.rank}>
               <div className="leader-rank">{m.rank}</div>
+              <Avatar name={m.name} size={40} />
               <div className="leader-main">
                 <div className="leader-name">{m.name}</div>
                 <div className="leader-sub">
@@ -160,21 +162,24 @@ export default function DemoGroup({ onBack, onCreateAccount }: Props) {
         <div className="card">
           <h2>Members</h2>
           <div className="member-row">
-            <div>
+            <Avatar name="Alex R." size={36} />
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div className="name">Alex R.</div>
               <div className="sub">Admin</div>
             </div>
             <span className="badge accent">Leader</span>
           </div>
           <div className="member-row">
-            <div>
+            <Avatar name="Sam K." size={36} />
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div className="name">Sam K.</div>
               <div className="sub">Member</div>
             </div>
             <span className="badge">Buddy target</span>
           </div>
           <div className="member-row">
-            <div>
+            <Avatar name="You" size={36} />
+            <div style={{ flex: 1, minWidth: 0 }}>
               <div className="name">You</div>
               <div className="sub">Member</div>
             </div>

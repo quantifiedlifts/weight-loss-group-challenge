@@ -1,4 +1,4 @@
-/** DB row types — exact contract from supabase/migrations/001–004. */
+/** DB row types — exact contract from supabase/migrations/001–006. */
 
 export type Cadence = 'daily' | 'weekly' | 'biweekly' | 'monthly'
 export type RankingMetric = 'percent' | 'lbs'
@@ -29,23 +29,25 @@ export interface GroupMember {
   group_id: string
   user_id: string
   joined_at: string
-  profiles: { display_name: string } | null
+  profiles: { display_name: string; avatar_url: string | null } | null
 }
 
 export interface Profile {
   id: string
   display_name: string
+  avatar_url: string | null
   height_cm: number | null
   goal_weight_kg: number | null
   unit_pref: UnitPref
   created_at: string
 }
 
-/** One row of the leaderboard_entries view (003_views.sql). */
+/** One row of the leaderboard_entries view (003_views.sql, 006_avatar.sql). */
 export interface LeaderboardEntry {
   group_id: string
   user_id: string
   display_name: string
+  avatar_url: string | null
   start_weight_kg: number | null
   latest_weight_kg: number | null
   lost_kg: number | null

@@ -116,16 +116,16 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             val b = Button(act)
             b.text = label
             b.isAllCaps = false
-            b.setTextSize(14f)
+            b.setTextSize(Display.sp(14f))
             val bgd = android.graphics.drawable.GradientDrawable()
             if (id == tab) {
-                bgd.setColor(Color.parseColor("#178a4c"))
+                bgd.setColor(Theme.accent)
                 b.setTextColor(Color.WHITE)
             } else {
-                bgd.setColor(Color.WHITE)
-                b.setTextColor(Color.parseColor("#1a2b22"))
+                bgd.setColor(Theme.surface)
+                b.setTextColor(Theme.text)
             }
-            bgd.setStroke(act.dp(1), Color.parseColor("#178a4c"))
+            bgd.setStroke(act.dp(1), Theme.accent)
             bgd.cornerRadius = act.dp(8).toFloat()
             b.background = bgd
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -202,6 +202,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             val rankTv = act.body(if (rank != null) "$rank" else "—", 18f, true)
             rankTv.layoutParams = LinearLayout.LayoutParams(act.dp(36), LinearLayout.LayoutParams.WRAP_CONTENT)
             row.addView(rankTv)
+            row.addView(act.avatarView(entry.displayName, entry.avatarUrl, 40))
             val main = LinearLayout(act)
             main.orientation = LinearLayout.VERTICAL
             main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -261,8 +262,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     if (iWeighedIn) " — you weighed in this period ✓" else " — you haven’t weighed in yet this period"
                 banner.visibility = View.VISIBLE
                 if (!iWeighedIn) {
-                    banner.setBackgroundColor(Color.parseColor("#fff4d6"))
-                    banner.setTextColor(Color.parseColor("#6b4e00"))
+                    banner.setBackgroundColor(Theme.bannerBg)
+                    banner.setTextColor(Theme.bannerText)
                 }
                 contentCol.addView(banner)
 
@@ -700,6 +701,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         if (members.isEmpty()) card.addView(act.sub("No members yet."))
         for (m in members) {
             val row = act.row()
+            row.addView(act.avatarView(m.displayName, m.avatarUrl, 36))
             val main = LinearLayout(act)
             main.orientation = LinearLayout.VERTICAL
             main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)

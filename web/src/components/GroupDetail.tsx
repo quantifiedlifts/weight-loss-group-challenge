@@ -62,7 +62,7 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
     if (!supabase) return
     const { data: m, error: mError } = await supabase
       .from('group_members')
-      .select('group_id, user_id, joined_at, profiles(display_name)')
+      .select('group_id, user_id, joined_at, profiles(display_name, avatar_url)')
       .eq('group_id', groupId)
       .order('joined_at', { ascending: true })
     if (mError) setError(mError.message)

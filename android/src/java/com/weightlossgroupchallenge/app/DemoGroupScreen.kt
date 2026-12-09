@@ -87,6 +87,7 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
             val row = act.row()
             val rank = act.title("${m.rank}", 18f)
             row.addView(rank)
+            row.addView(act.avatarView(m.name, null, 40))
             val main = act.column()
             main.addView(act.body(m.name, bold = true))
             val sub = "${m.thisWeek} this week · ${m.overall} overall" + if (m.back != "—") " · ${m.back}" else ""
@@ -170,6 +171,7 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
         )
         for ((name, role, note) in rows) {
             val row = act.row()
+            row.addView(act.avatarView(name, null, 36))
             val main = act.column()
             main.addView(act.body(name, bold = true))
             main.addView(act.sub(role))

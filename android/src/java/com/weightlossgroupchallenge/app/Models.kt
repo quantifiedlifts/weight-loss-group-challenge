@@ -2,11 +2,12 @@ package com.weightlossgroupchallenge.app
 
 import org.json.JSONObject
 
-/** DB row types — exact contract from supabase/migrations/001–004. */
+/** DB row types — exact contract from supabase/migrations/001–006. */
 
 data class Profile(
     val id: String,
     val displayName: String,
+    val avatarUrl: String?,
     val heightCm: Double?,
     val goalWeightKg: Double?,
     val unitPref: String
@@ -15,6 +16,7 @@ data class Profile(
         fun fromJson(j: JSONObject) = Profile(
             j.optString("id"),
             j.optString("display_name"),
+            j.optString("avatar_url", null),
             if (j.isNull("height_cm")) null else j.optDouble("height_cm"),
             if (j.isNull("goal_weight_kg")) null else j.optDouble("goal_weight_kg"),
             j.optString("unit_pref", "lbs")
@@ -64,7 +66,8 @@ data class Member(
     val groupId: String,
     val userId: String,
     val joinedAt: String,
-    val displayName: String
+    val displayName: String,
+    val avatarUrl: String?
 ) {
     companion object {
         fun fromJson(j: JSONObject): Member {
@@ -73,7 +76,8 @@ data class Member(
                 j.optString("group_id"),
                 j.optString("user_id"),
                 j.optString("joined_at"),
-                p?.optString("display_name") ?: "Member"
+                p?.optString("display_name") ?: "Member",
+                p?.optString("avatar_url", null)
             )
         }
     }
@@ -83,6 +87,7 @@ data class LeaderboardEntry(
     val groupId: String,
     val userId: String,
     val displayName: String,
+    val avatarUrl: String?,
     val startWeightKg: Double?,
     val latestWeightKg: Double?,
     val lostKg: Double?,
@@ -98,6 +103,7 @@ data class LeaderboardEntry(
             j.optString("group_id"),
             j.optString("user_id"),
             j.optString("display_name"),
+            j.optString("avatar_url", null),
             if (j.isNull("start_weight_kg")) null else j.optDouble("start_weight_kg"),
             if (j.isNull("latest_weight_kg")) null else j.optDouble("latest_weight_kg"),
             if (j.isNull("lost_kg")) null else j.optDouble("lost_kg"),

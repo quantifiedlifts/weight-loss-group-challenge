@@ -222,6 +222,55 @@ class Supa(ctx: Context) {
         clearSession()
     }
 
+    // ---- Avatars (Supabase Storage bucket 'avatars', migration 006) ----
+
+    /** Public URL of this user's avatar file. */
+    fun avatarPublicUrl(): String =
+        "$baseUrl/storage/v1/object/public/avatars/${userId ?: ""}/avatar.jpg"
+
+    /**
+     * Upload a downscaled JPEG avatar (upsert). Returns the public URL
+     * with a cache-buster so a replaced photo shows at once.
+     */
+    fun uploadAvatar(bytes: ByteArray): Res<String> {
+        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        val uid = userId ?: return Res.Err("You are signed out — please sign in again.")
+        return try {
+            val url = URL("$baseUrl/storage/v1/object/avatars/$uid/avatar.jpg")
+            val c = url.openConnection() as HttpURLConnection
+            c.requestMethod = "POST"
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.doOutput = true
+            c.setRequestProperty("apikey", anonKey)
+            c.setRequestProperty("Authorization", "Bearer $accessToken")
+            c.setRequestProperty("Content-Type", "image/jpeg")
+            c.setRequestProperty("x-upsert", "true")
+            c.outputStream.use { it.write(bytes) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.readText() ?: ""
+            c.disconnect()
+            if (code !in 200..299) return Res.Err(errMsg(text, "Could not upload that photo."))
+            Res.Ok(avatarPublicUrl() + "?v=" + System.currentTimeMillis())
+        } catch (e: Exception) {
+            Res.Err("Could not upload that photo. Check your connection.")
+        }
+    }
+
+    /** Delete this user's avatar file (ignores a missing file). */
+    fun deleteAvatar(): Res<Unit> {
+        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        val uid = userId ?: return Res.Err("You are signed out — please sign in again.")
+        val (code, resp) = http(
+            "DELETE", "$baseUrl/storage/v1/object/avatars/$uid/avatar.jpg",
+            null, authHeaders()
+        )
+        if (code == 0) return Res.Err("Could not reach the server. Check your connection.")
+        if (code !in 200..299 && code != 404) return Res.Err(errMsg(resp, "Could not remove that photo."))
+        return Res.Ok(Unit)
+    }
+
     // ---- PostgREST ----
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")

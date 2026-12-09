@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { Group, GroupMember } from '../lib/types'
 import { formatDate } from '../lib/dates'
+import Avatar from './Avatar'
 
 interface Props {
   group: Group
@@ -44,7 +45,12 @@ export default function MembersScreen({ group, user, members, isAdmin, onMembers
       {members.length === 0 && <p className="muted">No members yet.</p>}
       {members.map((m) => (
         <div key={m.user_id} className="member-row">
-          <div>
+          <Avatar
+            name={m.profiles?.display_name ?? 'Member'}
+            avatarUrl={m.profiles?.avatar_url ?? null}
+            size={36}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div className="name">
               {m.profiles?.display_name ?? 'Member'}
               {m.user_id === user.id ? ' (you)' : ''}

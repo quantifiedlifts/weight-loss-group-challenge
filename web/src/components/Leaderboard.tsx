@@ -1,5 +1,6 @@
 import type { Group, LeaderboardEntry, MemberStatus, UnitPref } from '../lib/types'
 import { ACTIVITY_EMOJI, ACTIVITY_LABELS } from '../lib/types'
+import Avatar from './Avatar'
 import { formatDate } from '../lib/dates'
 import {
   formatElapsedShort,
@@ -95,6 +96,7 @@ export default function Leaderboard({
         return (
           <div key={entry.user_id} className="leader-row">
             <div className="leader-rank">{rank ?? '—'}</div>
+            <Avatar name={entry.display_name} avatarUrl={entry.avatar_url} size={40} />
             <div className="leader-main">
               <div className="leader-name">
                 {entry.display_name}

@@ -65,3 +65,46 @@ export function nextWeighInDue(startDate: string, endDate: string, cadence: stri
   const due = addDays(periodStart, step - 1)
   return due > endDate ? endDate : due
 }
+
+/**
+ * First day of the cadence period that contains today. Before the start
+ * date, the start date itself (the first period). The unique constraint
+ * (group_id, user_id, period_start) on weigh_ins makes this the one
+ * weigh-in per period.
+ */
+export function currentPeriodStart(startDate: string, cadence: string): string {
+  const step = cadenceDays(cadence)
+  const today = toISODate(new Date())
+  if (today <= startDate) return startDate
+  let periodStart = startDate
+  while (addDays(periodStart, step) <= today) {
+    periodStart = addDays(periodStart, step)
+  }
+  return periodStart
+}
+
+/** 1-based number of the cadence period that contains today. */
+export function periodNumber(startDate: string, cadence: string): number {
+  const step = cadenceDays(cadence)
+  const today = toISODate(new Date())
+  if (today <= startDate) return 1
+  const diffDays = Math.floor(
+    (parseISODate(today).getTime() - parseISODate(startDate).getTime()) / 86400000,
+  )
+  return Math.floor(diffDays / step) + 1
+}
+
+/** Human label for the current period, e.g. "Week 3". */
+export function periodLabel(startDate: string, cadence: string): string {
+  const n = periodNumber(startDate, cadence)
+  switch (cadence) {
+    case 'daily':
+      return `Day ${n}`
+    case 'weekly':
+      return `Week ${n}`
+    case 'monthly':
+      return `Month ${n}`
+    default:
+      return `Period ${n}`
+  }
+}

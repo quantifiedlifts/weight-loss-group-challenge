@@ -3,8 +3,13 @@ import { supabase } from '../lib/supabase'
 
 type Mode = 'signin' | 'signup' | 'forgot'
 
-export default function AuthForm() {
-  const [mode, setMode] = useState<Mode>('signin')
+type Props = {
+  initialMode?: Mode
+  onBack?: () => void
+}
+
+export default function AuthForm({ initialMode, onBack }: Props) {
+  const [mode, setMode] = useState<Mode>(initialMode ?? 'signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -26,7 +31,7 @@ export default function AuthForm() {
           options: { data: { display_name: displayName.trim() } },
         })
         if (error) throw error
-        setNotice('Account created. Check your email to confirm, then sign in.')
+        setNotice('Account created. Check your email to confirm, then come back here and sign in. Your email is confirmed even if the confirmation link page does not load.')
       } else if (mode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: window.location.origin,
@@ -49,7 +54,13 @@ export default function AuthForm() {
   }
 
   return (
-    <div className="card">
+    <div>
+      {onBack && (
+        <button className="link-btn" type="button" onClick={onBack}>
+          ← Back
+        </button>
+      )}
+      <div className="card" style={{ marginTop: onBack ? 12 : 0 }}>
       <h2>
         {mode === 'signin' && 'Sign in'}
         {mode === 'signup' && 'Create account'}
@@ -135,6 +146,7 @@ export default function AuthForm() {
             Back to sign in
           </button>
         )}
+      </div>
       </div>
     </div>
   )

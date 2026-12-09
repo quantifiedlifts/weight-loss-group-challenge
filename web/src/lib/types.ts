@@ -1,14 +1,17 @@
-/** DB row types — exact contract from supabase/migrations/001_schema.sql. */
+/** DB row types — exact contract from supabase/migrations/001–004. */
 
 export type Cadence = 'daily' | 'weekly' | 'biweekly' | 'monthly'
 export type RankingMetric = 'percent' | 'lbs'
 export type GroupStatus = 'upcoming' | 'active' | 'finished'
+export type UnitPref = 'lbs' | 'kg'
+export type CheckInActivity = 'gym' | 'walk' | 'run'
 
 export interface Group {
   id: string
   name: string
   admin_id: string
   invite_code: string
+  invite_token: string
   status: GroupStatus
   start_date: string // date
   end_date: string // date
@@ -29,15 +32,90 @@ export interface GroupMember {
   profiles: { display_name: string } | null
 }
 
+export interface Profile {
+  id: string
+  display_name: string
+  height_cm: number | null
+  goal_weight_kg: number | null
+  unit_pref: UnitPref
+  created_at: string
+}
+
 /** One row of the leaderboard_entries view (003_views.sql). */
 export interface LeaderboardEntry {
   group_id: string
   user_id: string
   display_name: string
+  start_weight_kg: number | null
+  latest_weight_kg: number | null
+  lost_kg: number | null
+  percent_lost: number | null
+  goal_percent: number | null
+  progress_to_goal: number | null
+  first_weigh_in_at: string | null
+  latest_recorded_at: string | null
   rank_percent: number | null
   rank_lbs: number | null
-  percent_lost: number | null
-  lost_kg: number | null
+}
+
+/** One row of the member_status view (003_views.sql). */
+export interface MemberStatus {
+  group_id: string
+  user_id: string
+  last_check_in_activity: CheckInActivity | null
+  last_check_in_at: string | null
+  fasting_since: string | null
+}
+
+export interface WeighIn {
+  id: string
+  group_id: string
+  user_id: string
+  period_start: string // date
+  weight_kg: number
+  recorded_at: string
+  profiles?: { display_name: string } | null
+}
+
+export interface Measurement {
+  id: string
+  group_id: string
+  user_id: string
+  recorded_at: string
+  waist_cm: number | null
+  chest_cm: number | null
+  hips_cm: number | null
+  arm_cm: number | null
+  thigh_cm: number | null
+  neck_cm: number | null
+}
+
+export interface CheckIn {
+  id: string
+  group_id: string
+  user_id: string
+  activity: CheckInActivity
+  gym_name: string | null
+  checked_in_at: string
+  profiles?: { display_name: string } | null
+}
+
+export interface Fast {
+  id: string
+  user_id: string
+  started_at: string
+  ended_at: string | null
+  profiles?: { display_name: string } | null
+}
+
+export interface PotPayment {
+  id: string
+  group_id: string
+  user_id: string
+  amount_cents: number
+  status: 'unpaid' | 'paid'
+  marked_by: string | null
+  marked_at: string | null
 }
 
 export const CADENCE_LABELS: Record<Cadence, string> = {
@@ -50,4 +128,16 @@ export const CADENCE_LABELS: Record<Cadence, string> = {
 export const RANKING_LABELS: Record<RankingMetric, string> = {
   percent: '% lost',
   lbs: 'lbs lost',
+}
+
+export const ACTIVITY_LABELS: Record<CheckInActivity, string> = {
+  gym: 'At the gym',
+  walk: 'Out for a walk',
+  run: 'Out for a run',
+}
+
+export const ACTIVITY_EMOJI: Record<CheckInActivity, string> = {
+  gym: '🏋️',
+  walk: '🚶',
+  run: '🏃',
 }

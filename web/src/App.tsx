@@ -5,12 +5,26 @@ import AuthForm from './components/AuthForm'
 import MyGroups from './components/MyGroups'
 import CreateGroup from './components/CreateGroup'
 import GroupDetail from './components/GroupDetail'
+import ProfileScreen from './components/ProfileScreen'
+import JoinByLink from './components/JoinByLink'
+import LandingPage from './components/LandingPage'
 import AddToHomeScreen from './components/AddToHomeScreen'
 
 type View =
+  | { name: 'landing' }
+  | { name: 'auth'; mode: 'signin' | 'signup' }
   | { name: 'groups' }
   | { name: 'create' }
   | { name: 'group'; groupId: string }
+  | { name: 'profile' }
+  | { name: 'join'; token: string }
+
+/** Deep link: /join/<invite-token> (plan §6c). */
+function initialView(): View {
+  const m = window.location.pathname.match(/^\/join\/([A-Za-z0-9]+)\/?$/)
+  if (m) return { name: 'join', token: m[1] }
+  return { name: 'landing' }
+}
 
 /**
  * Navigation is by group id, passed to the detail screen — never a single
@@ -20,7 +34,7 @@ type View =
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [checking, setChecking] = useState(true)
-  const [view, setView] = useState<View>({ name: 'groups' })
+  const [view, setView] = useState<View>(() => initialView())
 
   useEffect(() => {
     if (!supabase) {
@@ -33,13 +47,20 @@ export default function App() {
     })
     const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s)
-      if (!s) setView({ name: 'groups' })
+      // On sign-out, go back to the landing page — unless on an invite link,
+      // where the join screen itself handles sign-in.
+      if (!s) setView((v) => (v.name === 'join' ? v : { name: 'landing' }))
     })
     return () => listener.subscription.unsubscribe()
   }, [])
 
   async function signOut() {
     if (supabase) await supabase.auth.signOut()
+  }
+
+  function goGroups() {
+    window.history.replaceState(null, '', '/')
+    setView({ name: 'groups' })
   }
 
   return (
@@ -49,9 +70,14 @@ export default function App() {
           Weight Loss <span>Group Challenge</span>
         </h1>
         {session && (
-          <button className="link-btn" type="button" onClick={signOut}>
-            Sign out
-          </button>
+          <span style={{ display: 'flex', gap: 12 }}>
+            <button className="link-btn" type="button" onClick={() => setView({ name: 'profile' })}>
+              Profile
+            </button>
+            <button className="link-btn" type="button" onClick={signOut}>
+              Sign out
+            </button>
+          </span>
         )}
       </header>
 
@@ -73,8 +99,28 @@ export default function App() {
         </div>
       ) : checking ? (
         <p className="muted">Loading…</p>
+      ) : view.name === 'join' ? (
+        <JoinByLink
+          token={view.token}
+          session={session}
+          onJoined={(groupId) => {
+            window.history.replaceState(null, '', '/')
+            setView({ name: 'group', groupId })
+          }}
+          onBack={goGroups}
+        />
       ) : !session ? (
-        <AuthForm />
+        view.name === 'auth' ? (
+          <AuthForm
+            initialMode={view.mode}
+            onBack={() => setView({ name: 'landing' })}
+          />
+        ) : (
+          <LandingPage
+            onSignIn={() => setView({ name: 'auth', mode: 'signin' })}
+            onCreateAccount={() => setView({ name: 'auth', mode: 'signup' })}
+          />
+        )
       ) : view.name === 'create' ? (
         <CreateGroup
           user={session.user}
@@ -87,6 +133,15 @@ export default function App() {
           groupId={view.groupId}
           onBack={() => setView({ name: 'groups' })}
         />
+      ) : view.name === 'profile' ? (
+        <div>
+          <button className="link-btn" type="button" onClick={() => setView({ name: 'groups' })}>
+            ← My Groups
+          </button>
+          <div style={{ marginTop: 12 }}>
+            <ProfileScreen user={session.user} />
+          </div>
+        </div>
       ) : (
         <MyGroups
           user={session.user}

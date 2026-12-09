@@ -1,9 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
-import type { Group, GroupMember } from '../lib/types'
+import type { Group, GroupMember, Profile } from '../lib/types'
 import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
-import { formatDate, nextWeighInDue } from '../lib/dates'
+import { formatDate } from '../lib/dates'
+import { formatMoney } from '../lib/units'
+import GroupHome from './GroupHome'
+import WeighIn from './WeighIn'
+import ActivityFeed from './ActivityFeed'
+import Measurements from './Measurements'
+import PotScreen from './PotScreen'
+import MembersScreen from './MembersScreen'
+import GroupSettings from './GroupSettings'
 
 interface Props {
   user: User
@@ -11,46 +19,73 @@ interface Props {
   onBack: () => void
 }
 
+type Tab = 'home' | 'weighin' | 'feed' | 'measure' | 'pot' | 'members' | 'settings'
+
+const TABS: { id: Tab; label: string; adminOnly?: boolean }[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'weighin', label: 'Weigh In' },
+  { id: 'feed', label: 'Feed' },
+  { id: 'measure', label: 'Measure' },
+  { id: 'pot', label: 'Pot' },
+  { id: 'members', label: 'Members' },
+  { id: 'settings', label: 'Settings', adminOnly: true },
+]
+
 /**
- * Group detail shell (Week 1): settings summary + member list, read-only.
- * Weigh-ins, leaderboard, pot and check-ins are Week 2.
+ * Group detail — tabbed shell. Each tab is its own component and fetches
+ * its own data on mount, so switching tabs always shows fresh data.
+ * Navigation is by group id; a user can be in many groups.
  */
 export default function GroupDetail({ user, groupId, onBack }: Props) {
   const [group, setGroup] = useState<Group | null>(null)
   const [members, setMembers] = useState<GroupMember[]>([])
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [tab, setTab] = useState<Tab>('home')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  async function loadGroup() {
+    if (!supabase) return
+    const { data: g, error: gError } = await supabase
+      .from('groups')
+      .select('*')
+      .eq('id', groupId)
+      .single()
+    if (gError || !g) {
+      setError(gError?.message ?? 'Group not found.')
+      return
+    }
+    setGroup(g as Group)
+  }
+
+  async function loadMembers() {
+    if (!supabase) return
+    const { data: m, error: mError } = await supabase
+      .from('group_members')
+      .select('group_id, user_id, joined_at, profiles(display_name)')
+      .eq('group_id', groupId)
+      .order('joined_at', { ascending: true })
+    if (mError) setError(mError.message)
+    else setMembers((m ?? []) as unknown as GroupMember[])
+  }
 
   useEffect(() => {
     async function load() {
       if (!supabase) return
       setLoading(true)
       setError('')
-      const { data: g, error: gError } = await supabase
-        .from('groups')
+      await loadGroup()
+      await loadMembers()
+      const { data: p } = await supabase
+        .from('profiles')
         .select('*')
-        .eq('id', groupId)
+        .eq('id', user.id)
         .single()
-      if (gError || !g) {
-        setError(gError?.message ?? 'Group not found.')
-        setLoading(false)
-        return
-      }
-      setGroup(g as Group)
-
-      const { data: m, error: mError } = await supabase
-        .from('group_members')
-        .select('group_id, user_id, joined_at, profiles(display_name)')
-        .eq('group_id', groupId)
-        .order('joined_at', { ascending: true })
-      if (mError) {
-        setError(mError.message)
-      } else {
-        setMembers((m ?? []) as unknown as GroupMember[])
-      }
+      setProfile((p ?? null) as Profile | null)
       setLoading(false)
     }
     load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId])
 
   if (loading) return <p className="muted">Loading group…</p>
@@ -67,6 +102,8 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
   if (!group) return null
 
   const isAdmin = group.admin_id === user.id
+  const unitPref = profile?.unit_pref ?? 'lbs'
+  const visibleTabs = TABS.filter((t) => !t.adminOnly || isAdmin)
 
   return (
     <div>
@@ -74,82 +111,81 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
         ← My Groups
       </button>
 
-      <div className="card" style={{ marginTop: 12 }}>
-        <h2 style={{ marginBottom: 4 }}>{group.name}</h2>
+      <div style={{ marginTop: 12 }}>
+        <h2 style={{ margin: '0 0 4px', fontSize: 22 }}>{group.name}</h2>
         <div>
           <span className="badge">{group.status}</span>
           {isAdmin && <span className="badge accent">You are the admin</span>}
+          {group.winner_id && <span className="badge accent">Finished</span>}
         </div>
-
-        <h3>Settings</h3>
-        <div className="summary" style={{ marginTop: 0 }}>
-          <dl>
-            <dt>Dates</dt>
-            <dd>
-              {formatDate(group.start_date)} – {formatDate(group.end_date)}
-            </dd>
-            <dt>Weigh-ins</dt>
-            <dd>{CADENCE_LABELS[group.cadence]}</dd>
-            <dt>Ranked by</dt>
-            <dd>{RANKING_LABELS[group.ranking_metric]}</dd>
-            <dt>Buy-in</dt>
-            <dd>${(group.buy_in_cents / 100).toFixed(2)}</dd>
-            <dt>Next weigh-in due</dt>
-            <dd>
-              {formatDate(
-                nextWeighInDue(group.start_date, group.end_date, group.cadence),
-              )}
-            </dd>
-            <dt>Invite code</dt>
-            <dd>
-              <strong>{group.invite_code}</strong>
-            </dd>
-            <dt>Group chat</dt>
-            <dd>
-              {group.group_chat_link ? (
-                <a href={group.group_chat_link} target="_blank" rel="noreferrer">
-                  Open group chat
-                </a>
-              ) : (
-                'Not set'
-              )}
-            </dd>
-            <dt>Pot note</dt>
-            <dd>{group.pot_account_note || 'Not set'}</dd>
-            <dt>Referral link</dt>
-            <dd>
-              {group.referral_link ? (
-                <a href={group.referral_link} target="_blank" rel="noreferrer">
-                  Wealthsimple referral
-                </a>
-              ) : (
-                'Not set'
-              )}
-            </dd>
-          </dl>
-        </div>
-        <p className="small muted" style={{ margin: '12px 0 0' }}>
-          Share the invite code so friends can join. Weigh-ins, the leaderboard
-          and the pot arrive in Week 2.
+        <p className="small muted" style={{ margin: '8px 0 0' }}>
+          {formatDate(group.start_date)} – {formatDate(group.end_date)} ·{' '}
+          {CADENCE_LABELS[group.cadence]} · Ranked by{' '}
+          {RANKING_LABELS[group.ranking_metric]} · Buy-in{' '}
+          {formatMoney(group.buy_in_cents)}
+          {group.group_chat_link && (
+            <>
+              {' · '}
+              <a href={group.group_chat_link} target="_blank" rel="noreferrer">
+                Group chat
+              </a>
+            </>
+          )}
         </p>
       </div>
 
-      <div className="card">
-        <h2>Members ({members.length})</h2>
-        {members.length === 0 && <p className="muted">No members yet.</p>}
-        {members.map((m) => (
-          <div key={m.user_id} className="member-row">
-            <div>
-              <div className="name">
-                {m.profiles?.display_name ?? 'Member'}
-                {m.user_id === user.id ? ' (you)' : ''}
-              </div>
-              <div className="sub">Joined {formatDate(m.joined_at.slice(0, 10))}</div>
-            </div>
-            {m.user_id === group.admin_id && <span className="badge accent">Admin</span>}
-          </div>
+      <div className="tabs" role="tablist">
+        {visibleTabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            className={tab === t.id ? 'tab-btn selected' : 'tab-btn'}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
         ))}
       </div>
+
+      {tab === 'home' && <GroupHome group={group} user={user} profile={profile} />}
+      {tab === 'weighin' && (
+        <WeighIn key="weighin" group={group} user={user} profile={profile} />
+      )}
+      {tab === 'feed' && (
+        <ActivityFeed key="feed" group={group} user={user} profileUnitPref={unitPref} />
+      )}
+      {tab === 'measure' && <Measurements key="measure" group={group} user={user} />}
+      {tab === 'pot' && (
+        <PotScreen
+          key="pot"
+          group={group}
+          user={user}
+          members={members}
+          isAdmin={isAdmin}
+        />
+      )}
+      {tab === 'members' && (
+        <MembersScreen
+          key="members"
+          group={group}
+          user={user}
+          members={members}
+          isAdmin={isAdmin}
+          onMembersChanged={() => void loadMembers()}
+        />
+      )}
+      {tab === 'settings' && isAdmin && (
+        <GroupSettings
+          key="settings"
+          group={group}
+          user={user}
+          onGroupChanged={() => {
+            void loadGroup()
+            void loadMembers()
+          }}
+        />
+      )}
     </div>
   )
 }

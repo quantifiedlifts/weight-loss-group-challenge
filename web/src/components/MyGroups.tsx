@@ -90,6 +90,9 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
   function rankFor(g: Group): string {
     const entry = ranks[g.id]
     if (!entry) return 'No weigh-in yet'
+    // The view's rank() still numbers members with no weigh-in (nulls
+    // sort last), so only trust a rank when a loss was actually recorded.
+    if (entry.percent_lost == null && entry.lost_kg == null) return 'No weigh-in yet'
     const rank = g.ranking_metric === 'percent' ? entry.rank_percent : entry.rank_lbs
     if (rank == null) return 'No weigh-in yet'
     if (g.ranking_metric === 'percent' && entry.percent_lost != null) {

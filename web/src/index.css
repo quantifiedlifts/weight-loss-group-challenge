@@ -335,6 +335,167 @@ textarea {
   padding: 24px 8px;
 }
 
+/* Week 2 — tabs, leaderboard, check-ins, feed, fasting clock. */
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 12px 0 4px;
+  margin-bottom: 12px;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab-btn {
+  flex: 0 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.tab-btn.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.due-banner {
+  background: #fff8e1;
+  border: 1px solid #f0d48a;
+  color: #6d4c00;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.leader-row {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.leader-row:last-child {
+  border-bottom: none;
+}
+
+.leader-rank {
+  flex: 0 0 28px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent);
+  text-align: center;
+  padding-top: 2px;
+}
+
+.leader-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.leader-name {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.leader-sub {
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.checkin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.checkin-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: var(--accent-soft);
+  border: 1px solid #bcdcc6;
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 16px 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.checkin-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.checkin-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.checkin-emoji {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.feed-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.feed-row:last-child {
+  border-bottom: none;
+}
+
+.feed-row .sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.prop-btn {
+  flex: 0 0 auto;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 14px;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--text);
+}
+
+.prop-btn.propped {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.timer {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--accent-dark);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (min-width: 700px) {
   .app {
     padding-top: 24px;

@@ -1,0 +1,107 @@
+import { useState } from 'react'
+import type { User } from '@supabase/supabase-js'
+import { supabase } from '../lib/supabase'
+import type { CheckInActivity, Group } from '../lib/types'
+import { ACTIVITY_EMOJI, ACTIVITY_LABELS } from '../lib/types'
+
+interface Props {
+  group: Group
+  user: User
+  onCheckedIn: () => void
+}
+
+const ACTIVITIES: CheckInActivity[] = ['gym', 'walk', 'run']
+
+/**
+ * Big one-tap check-in buttons (plan §6b). One tap inserts a check_ins
+ * row; gym takes an optional gym name. Check-ins never affect ranking.
+ */
+export default function CheckInButtons({ group, user, onCheckedIn }: Props) {
+  const [gymName, setGymName] = useState('')
+  const [showGymName, setShowGymName] = useState(false)
+  const [busy, setBusy] = useState<CheckInActivity | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function checkIn(activity: CheckInActivity) {
+    if (!supabase) return
+    setError('')
+    setNotice('')
+    setBusy(activity)
+    const { error } = await supabase.from('check_ins').insert({
+      group_id: group.id,
+      user_id: user.id,
+      activity,
+      gym_name: activity === 'gym' ? gymName.trim() || null : null,
+    })
+    setBusy(null)
+    if (error) {
+      setError(error.message)
+      return
+    }
+    setNotice(`Checked in — ${ACTIVITY_LABELS[activity].toLowerCase()}.`)
+    setShowGymName(false)
+    onCheckedIn()
+  }
+
+  return (
+    <div>
+      {error && <div className="error">{error}</div>}
+      {notice && <div className="notice">{notice}</div>}
+      <div className="checkin-grid">
+        {ACTIVITIES.map((a) => (
+          <button
+            key={a}
+            className="checkin-btn"
+            type="button"
+            disabled={busy !== null}
+            onClick={() => {
+              if (a === 'gym' && !showGymName) {
+                setShowGymName(true)
+                return
+              }
+              void checkIn(a)
+            }}
+          >
+            <span className="checkin-emoji">{ACTIVITY_EMOJI[a]}</span>
+            <span>{ACTIVITY_LABELS[a]}</span>
+            {busy === a && <span className="small muted">…</span>}
+          </button>
+        ))}
+      </div>
+      {showGymName && (
+        <div>
+          <label htmlFor="gym-name">Gym name (optional)</label>
+          <input
+            id="gym-name"
+            type="text"
+            value={gymName}
+            onChange={(e) => setGymName(e.target.value)}
+            placeholder="e.g. Planet Fitness Maple Ridge"
+            autoComplete="off"
+          />
+          <div className="btn-row">
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={() => {
+                setShowGymName(false)
+                setGymName('')
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn"
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void checkIn('gym')}
+            >
+              Check in at the gym
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

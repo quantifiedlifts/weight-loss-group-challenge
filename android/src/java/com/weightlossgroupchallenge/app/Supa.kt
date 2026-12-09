@@ -195,6 +195,15 @@ class Supa(ctx: Context) {
         }
     }
 
+    /** Change the signed-in user's password (GoTrue PUT /auth/v1/user). */
+    fun updatePassword(newPassword: String): Res<Unit> {
+        if (!ensureAuth()) return Res.Err("You need to sign in again.")
+        val body = JSONObject().put("password", newPassword)
+        val (code, resp) = http("PUT", "$baseUrl/auth/v1/user", body.toString(), authHeaders())
+        if (code !in 200..299) return Res.Err(errMsg(resp, "Could not change the password."))
+        return Res.Ok(Unit)
+    }
+
     fun resetPassword(emailIn: String): Res<Unit> {
         val body = JSONObject().put("email", emailIn)
         val (code, resp) = http("POST", "$baseUrl/auth/v1/recover", body.toString(), emptyMap())

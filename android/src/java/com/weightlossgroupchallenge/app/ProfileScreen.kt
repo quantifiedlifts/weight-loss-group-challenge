@@ -116,6 +116,48 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 }
                 col.addView(card)
 
+                val pwCard = act.card()
+                pwCard.addView(act.title("Change password", 17f))
+                val pwErr = act.errorBox()
+                val pwNotice = act.noticeBox()
+                pwCard.addView(pwErr)
+                pwCard.addView(pwNotice)
+                pwCard.addView(act.label("New password"))
+                val pwInput = act.input("At least 6 characters", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                pwCard.addView(pwInput)
+                pwCard.addView(act.label("Confirm new password"))
+                val pwConfirmInput = act.input("Repeat the new password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                pwCard.addView(pwConfirmInput)
+                val pwBtn = act.primaryBtn("Change password") {}
+                pwCard.addView(pwBtn)
+                pwBtn.setOnClickListener {
+                    val p1 = pwInput.text.toString()
+                    val p2 = pwConfirmInput.text.toString()
+                    if (p1.length < 6) {
+                        pwErr.showError("Password must be at least 6 characters.")
+                        return@setOnClickListener
+                    }
+                    if (p1 != p2) {
+                        pwErr.showError("Passwords do not match.")
+                        return@setOnClickListener
+                    }
+                    pwErr.hideBox()
+                    pwNotice.hideBox()
+                    pwBtn.isEnabled = false
+                    bg {
+                        when (val r = act.supa.updatePassword(p1)) {
+                            is Res.Ok -> ui {
+                                pwBtn.isEnabled = true
+                                pwInput.setText("")
+                                pwConfirmInput.setText("")
+                                pwNotice.showNotice("Password changed.")
+                            }
+                            is Res.Err -> ui { pwBtn.isEnabled = true; pwErr.showError(r.msg) }
+                        }
+                    }
+                }
+                col.addView(pwCard)
+
                 val goalGroups = groups.filter { byGroup.containsKey(it.id) }
                 if (goalGroups.isNotEmpty()) {
                     val goalCard = act.card()

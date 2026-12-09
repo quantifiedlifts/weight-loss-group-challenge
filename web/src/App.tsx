@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import AuthForm from './components/AuthForm'
+import ResetPassword from './components/ResetPassword'
 import MyGroups from './components/MyGroups'
 import CreateGroup from './components/CreateGroup'
 import GroupDetail from './components/GroupDetail'
@@ -35,6 +36,9 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [checking, setChecking] = useState(true)
   const [view, setView] = useState<View>(() => initialView())
+  // True while the session came from a password-reset link: show the
+  // set-a-new-password screen instead of the groups list.
+  const [recovery, setRecovery] = useState(false)
 
   useEffect(() => {
     if (!supabase) {
@@ -45,11 +49,15 @@ export default function App() {
       setSession(data.session)
       setChecking(false)
     })
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true)
       // On sign-out, go back to the landing page — unless on an invite link,
       // where the join screen itself handles sign-in.
-      if (!s) setView((v) => (v.name === 'join' ? v : { name: 'landing' }))
+      if (!s) {
+        setRecovery(false)
+        setView((v) => (v.name === 'join' ? v : { name: 'landing' }))
+      }
     })
     return () => listener.subscription.unsubscribe()
   }, [])
@@ -99,6 +107,13 @@ export default function App() {
         </div>
       ) : checking ? (
         <p className="muted">Loading…</p>
+      ) : session && recovery ? (
+        <ResetPassword
+          onDone={() => {
+            setRecovery(false)
+            setView({ name: 'groups' })
+          }}
+        />
       ) : view.name === 'join' ? (
         <JoinByLink
           token={view.token}

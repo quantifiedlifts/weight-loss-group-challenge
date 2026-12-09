@@ -21,6 +21,11 @@ export default function ProfileScreen({ user }: { user: User }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [newPw, setNewPw] = useState('')
+  const [confirmPw, setConfirmPw] = useState('')
+  const [pwError, setPwError] = useState('')
+  const [pwNotice, setPwNotice] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
 
   async function load() {
     if (!supabase) return
@@ -100,6 +105,31 @@ export default function ProfileScreen({ user }: { user: User }) {
     await load()
   }
 
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault()
+    if (!supabase) return
+    if (newPw.length < 6) {
+      setPwError('Password must be at least 6 characters.')
+      return
+    }
+    if (newPw !== confirmPw) {
+      setPwError('Passwords do not match.')
+      return
+    }
+    setPwError('')
+    setPwNotice('')
+    setPwBusy(true)
+    const { error } = await supabase.auth.updateUser({ password: newPw })
+    setPwBusy(false)
+    if (error) {
+      setPwError(error.message)
+      return
+    }
+    setNewPw('')
+    setConfirmPw('')
+    setPwNotice('Password changed.')
+  }
+
   if (loading) return <p className="muted">Loading profile…</p>
   if (!profile) return <div className="error">{error || 'Profile not found.'}</div>
 
@@ -163,6 +193,39 @@ export default function ProfileScreen({ user }: { user: User }) {
 
           <button className="btn" type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save profile'}
+          </button>
+        </form>
+      </div>
+
+      <div className="card">
+        <h2>Change password</h2>
+        {pwError && <div className="error">{pwError}</div>}
+        {pwNotice && <div className="notice">{pwNotice}</div>}
+        <form onSubmit={changePassword}>
+          <label htmlFor="profile-new-password">New password</label>
+          <input
+            id="profile-new-password"
+            type="password"
+            value={newPw}
+            onChange={(e) => setNewPw(e.target.value)}
+            required
+            minLength={6}
+            autoComplete="new-password"
+            placeholder="At least 6 characters"
+          />
+          <label htmlFor="profile-confirm-password">Confirm new password</label>
+          <input
+            id="profile-confirm-password"
+            type="password"
+            value={confirmPw}
+            onChange={(e) => setConfirmPw(e.target.value)}
+            required
+            minLength={6}
+            autoComplete="new-password"
+            placeholder="Repeat the new password"
+          />
+          <button className="btn" type="submit" disabled={pwBusy}>
+            {pwBusy ? 'Saving…' : 'Change password'}
           </button>
         </form>
       </div>

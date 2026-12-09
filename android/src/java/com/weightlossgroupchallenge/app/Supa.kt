@@ -151,21 +151,30 @@ class Supa(ctx: Context) {
 
     // ---- Auth (GoTrue) ----
 
-    /** Sign up. Email confirmation is ON, so success usually means "check your email" — no session yet. */
+    /** Sign up. Email confirmation is ON, so success usually means "check your email" — no session yet.
+     * Returns "signed-in" (session came back), "confirm" (genuinely new account, check email),
+     * or "exists" (this email already has an account — Supabase returns success with an empty
+     * identities array, or "User already registered", instead of an error). */
     fun signUp(emailIn: String, password: String, displayName: String): Res<String> {
         val body = JSONObject()
             .put("email", emailIn)
             .put("password", password)
             .put("data", JSONObject().put("display_name", displayName))
         val (code, resp) = http("POST", "$baseUrl/auth/v1/signup", body.toString(), emptyMap())
-        if (code !in 200..299) return Res.Err(errMsg(resp, "Could not create the account."))
+        if (code !in 200..299) {
+            return if (resp.contains("already registered", ignoreCase = true)) Res.Ok("exists")
+            else Res.Err(errMsg(resp, "Could not create the account."))
+        }
         return try {
             val j = JSONObject(resp)
             if (j.has("session") && !j.isNull("session")) {
                 applySessionJson(j.getJSONObject("session"))
                 Res.Ok("signed-in")
             } else {
-                Res.Ok("confirm")
+                val user = j.optJSONObject("user")
+                val ids = user?.optJSONArray("identities")
+                if (user != null && ids != null && ids.length() == 0) Res.Ok("exists")
+                else Res.Ok("confirm")
             }
         } catch (e: Exception) {
             Res.Ok("confirm")

@@ -88,10 +88,35 @@ class AuthScreen(private val act: MainActivity) : Screen {
                         when (val r = act.supa.signUp(email, pass, name)) {
                             is Res.Ok -> ui {
                                 submit.isEnabled = true
-                                if (r.v == "signed-in") {
-                                    act.loadProfileThen { act.replaceAll(GroupsScreen(act)) }
-                                } else {
-                                    notice.showNotice("Account created. Check your email to confirm, then come back here and sign in. Your email is confirmed even if the confirmation link page does not load.")
+                                when (r.v) {
+                                    "signed-in" -> act.loadProfileThen { act.replaceAll(GroupsScreen(act)) }
+                                    "exists" -> {
+                                        // Email already has an account: try signing in with
+                                        // the password just typed, so the user goes straight
+                                        // in instead of tapping around the auth screens.
+                                        bg {
+                                            when (act.supa.signIn(email, pass)) {
+                                                is Res.Ok -> ui {
+                                                    act.loadProfileThen { act.replaceAll(GroupsScreen(act)) }
+                                                }
+                                                is Res.Err -> ui {
+                                                    mode = "signin"
+                                                    passInput.setText("")
+                                                    refresh()
+                                                    err.showError("That email already has an account — sign in below.")
+                                                }
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        // Genuinely new account: flip to sign-in so the
+                                        // user isn't left on the create form. Email stays
+                                        // filled in.
+                                        mode = "signin"
+                                        passInput.setText("")
+                                        refresh()
+                                        notice.showNotice("Account created. Check your email to confirm, then sign in below. Your email is confirmed even if the confirmation link page does not load.")
+                                    }
                                 }
                             }
                             is Res.Err -> ui { submit.isEnabled = true; err.showError(r.msg) }

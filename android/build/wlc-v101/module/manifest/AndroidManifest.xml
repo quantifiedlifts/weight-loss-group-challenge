@@ -1,0 +1,77 @@
+
+Ë
+9
+android*http://schemas.android.com/apk/res/androidmanifest"+package com.weightlossgroupchallenge.app"K
+*http://schemas.android.com/apk/res/androidversionCode2"(›„„2:0"E
+*http://schemas.android.com/apk/res/androidversionName1.0.1(œ„„"R
+*http://schemas.android.com/apk/res/androidcompileSdkVersion36"(òŠ„2:0$"(platformBuildVersionCode36"2:0$"P
+*http://schemas.android.com/apk/res/androidcompileSdkVersionCodename16(óŠ„"(platformBuildVersionName16"2:0*
+
+     *o
+guses-permission"T
+*http://schemas.android.com/apk/res/androidnameandroid.permission.INTERNET(ƒ€„*
+    B*{
+suses-permission"`
+*http://schemas.android.com/apk/res/androidname'android.permission.ACCESS_NETWORK_STATE(ƒ€„*
+
+    N*¶
+­uses-sdk"N
+*http://schemas.android.com/apk/res/androidminSdkVersion26"
+(Œ„„2:0"Q
+*http://schemas.android.com/apk/res/androidtargetSdkVersion36"
+(ğ„„2:0$
+*
+
+    
+I*×
+Îapplication"N
+*http://schemas.android.com/apk/res/androidallowBackuptrue"(€…„2:@"p
+*http://schemas.android.com/apk/res/androidicon@mipmap/ic_launcher"(‚€„2
+€€ˆømipmap/ic_launcher0"k
+*http://schemas.android.com/apk/res/androidlabel@string/app_name"(€„2
+€€Œøstring/app_name0"i
+*http://schemas.android.com/apk/res/androidtheme@style/WlcTheme"(€€„2
+€€østyle/WlcTheme0*
+
+
+        (*€
+÷activity"K
+*http://schemas.android.com/apk/res/androidexportedtrue"(€„2:@"S
+*http://schemas.android.com/apk/res/android
+launchMode
+singleTask"(€„2:0"F
+*http://schemas.android.com/apk/res/androidname.MainActivity(ƒ€„"^
+*http://schemas.android.com/apk/res/androidwindowSoftInputModeadjustResize"(«„„2:8*
+            7*»
+²intent-filter*
+                *e
+]action"S
+*http://schemas.android.com/apk/res/androidnameandroid.intent.action.MAIN(ƒ€„*
+                D*m
+ecategory"Y
+*http://schemas.android.com/apk/res/androidname android.intent.category.LAUNCHER(ƒ€„*
+            L*
+            *¡
+˜intent-filter"M
+*http://schemas.android.com/apk/res/android
+autoVerifytrue"(î‰„2:@*
+                5*e
+]action"S
+*http://schemas.android.com/apk/res/androidnameandroid.intent.action.VIEW(ƒ€„*
+                D*l
+dcategory"X
+*http://schemas.android.com/apk/res/androidnameandroid.intent.category.DEFAULT(ƒ€„*
+                K*n
+fcategory"Z
+*http://schemas.android.com/apk/res/androidname!android.intent.category.BROWSABLE(ƒ€„*
+                M*ï
+ædata"U
+*http://schemas.android.com/apk/res/androidhostweightlossgroupchallenge.com(¨€„"E
+*http://schemas.android.com/apk/res/android
+pathPrefix/join/(«€„"@
+*http://schemas.android.com/apk/res/androidschemehttps(§€„*
+            w*	
+         *
+
+    !*	
+#

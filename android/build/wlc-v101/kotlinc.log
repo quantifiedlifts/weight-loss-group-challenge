@@ -1,0 +1,24 @@
+warning: unable to find kotlin-stdlib.jar in the Kotlin home directory. Pass either '-no-stdlib' to prevent adding it to the classpath, or the correct '-kotlin-home'
+warning: unable to find kotlin-script-runtime.jar in the Kotlin home directory. Pass either '-no-stdlib' to prevent adding it to the classpath, or the correct '-kotlin-home'
+warning: unable to find kotlin-reflect.jar in the Kotlin home directory. Pass either '-no-reflect' or '-no-stdlib' to prevent adding it to the classpath, or the correct '-kotlin-home'
+workspace/quantified-fat-loss/android/src/java/com/weightlossgroupchallenge/app/GroupDetailScreen.kt:113:13: warning: variable 'g' is never used
+        val g = group ?: return
+            ^
+workspace/quantified-fat-loss/android/src/java/com/weightlossgroupchallenge/app/GroupDetailScreen.kt:478:64: warning: unnecessary non-null assertion (!!) on a non-null receiver of type String
+                    val e = act.errorBox(); e.showError(feedErr!!); contentCol.addView(e)
+                                                               ^
+workspace/quantified-fat-loss/android/src/java/com/weightlossgroupchallenge/app/MainActivity.kt:196:46: warning: 'onBackPressed(): Unit' is deprecated. Deprecated in Java
+        if (stack.size > 1) pop() else super.onBackPressed()
+                                             ^
+workspace/quantified-fat-loss/android/src/java/com/weightlossgroupchallenge/app/Supa.kt:63:51: warning: type mismatch: inferred type is Nothing? but String was expected
+        accessToken = j.optString("access_token", null)
+                                                  ^
+workspace/quantified-fat-loss/android/src/java/com/weightlossgroupchallenge/app/Supa.kt:64:53: warning: type mismatch: inferred type is Nothing? but String was expected
+        refreshToken = j.optString("refresh_token", null)
+                                                    ^
+workspace/quantified-fat-loss/android/src/java/com/weightlossgroupchallenge/app/Supa.kt:69:40: warning: type mismatch: inferred type is Nothing? but String was expected
+            userId = u.optString("id", null)
+                                       ^
+workspace/quantified-fat-loss/android/src/java/com/weightlossgroupchallenge/app/Supa.kt:70:42: warning: type mismatch: inferred type is Nothing? but String was expected
+            email = u.optString("email", null)
+                                         ^

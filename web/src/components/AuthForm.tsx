@@ -17,6 +17,15 @@ export default function AuthForm({ initialMode, onBack }: Props) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // Try signing in with the given credentials. True = signed in (the app
+  // navigates via onAuthStateChange). Used when sign-up reveals the email
+  // already has an account, so the user goes straight in with zero extra taps.
+  async function trySignIn(emailAddr: string, pw: string): Promise<boolean> {
+    if (!supabase) return false
+    const { error } = await supabase.auth.signInWithPassword({ email: emailAddr, password: pw })
+    return !error
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!supabase) return
@@ -25,13 +34,40 @@ export default function AuthForm({ initialMode, onBack }: Props) {
     setBusy(true)
     try {
       if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: { data: { display_name: displayName.trim() } },
         })
-        if (error) throw error
-        setNotice('Account created. Check your email to confirm, then come back here and sign in. Your email is confirmed even if the confirmation link page does not load.')
+        if (error) {
+          // Some setups return "User already registered" as an error.
+          if (/already registered/i.test(error.message)) {
+            if (await trySignIn(email.trim(), password)) return
+            setMode('signin')
+            setPassword('')
+            setError('That email already has an account — sign in below.')
+            return
+          }
+          throw error
+        }
+        if (data.session) return // signed straight in; onAuthStateChange picks it up.
+        const identities = data.user?.identities
+        if (data.user && Array.isArray(identities) && identities.length === 0) {
+          // Existing account: with confirm-email on, Supabase returns
+          // "success" with no identities and no session for an email that
+          // already has an account. Don't strand the user on this form —
+          // try signing in with the password they just typed.
+          if (await trySignIn(email.trim(), password)) return
+          setMode('signin')
+          setPassword('')
+          setError('That email already has an account — sign in below.')
+          return
+        }
+        // Genuinely new account: flip to sign-in so the user isn't left
+        // staring at the create form. Email stays filled in.
+        setMode('signin')
+        setPassword('')
+        setNotice('Account created. Check your email to confirm, then sign in below. Your email is confirmed even if the confirmation link page does not load.')
       } else if (mode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: window.location.origin,

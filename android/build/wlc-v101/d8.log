@@ -1,0 +1,2 @@
+Warning in /home/hatch/workspace/quantified-fat-loss/android/build/wlc-v101/main-dex-list.txt:
+Unsupported usage of main-dex list. The usage of main-dex-list content for the compilation of non-DEX inputs is deprecated. See issue https://issuetracker.google.com/181858113 for context.

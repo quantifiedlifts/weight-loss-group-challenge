@@ -2,7 +2,8 @@
 
 export type Cadence = 'daily' | 'weekly' | 'biweekly' | 'monthly'
 export type RankingMetric = 'percent' | 'lbs'
-export type GroupStatus = 'upcoming' | 'active' | 'finished'
+export type GroupStatus = 'upcoming' | 'active' | 'finished' | 'closed'
+export type GroupKind = 'competition' | 'support'
 export type UnitPref = 'lbs' | 'kg'
 export type CheckInActivity = 'gym' | 'walk' | 'run'
 
@@ -12,9 +13,10 @@ export interface Group {
   admin_id: string
   invite_code: string
   invite_token: string
+  kind: GroupKind
   status: GroupStatus
   start_date: string // date
-  end_date: string // date
+  end_date: string | null // date, null for support groups (no end date)
   cadence: Cadence
   ranking_metric: RankingMetric
   buy_in_cents: number
@@ -99,6 +101,27 @@ export interface CheckIn {
   activity: CheckInActivity
   gym_name: string | null
   checked_in_at: string
+  profiles?: { display_name: string } | null
+}
+
+/** One profile check-in (007): lives on the profile, shows in every group. */
+export interface ProfileCheckIn {
+  id: string
+  user_id: string
+  activity: CheckInActivity
+  gym_name: string | null
+  checked_in_at: string
+  profiles?: { display_name: string } | null
+}
+
+/** One profile weigh-in (solo_weigh_ins, 007): the single source of truth
+ * for a member's weight — group leaderboards read it. */
+export interface ProfileWeighIn {
+  id: string
+  user_id: string
+  weighed_on: string // date
+  weight_kg: number
+  recorded_at: string
   profiles?: { display_name: string } | null
 }
 

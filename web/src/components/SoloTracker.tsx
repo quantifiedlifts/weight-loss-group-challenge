@@ -165,7 +165,8 @@ export default function SoloTracker({ user }: { user: User }) {
       <p className="small muted" style={{ marginTop: -6 }}>
         Log your weight weekly and your measurements when you want. Same %
         math as the groups, just you vs you. Starting weight is the only
-        required bit — measurements are optional.
+        required bit — measurements are optional. Your weigh-ins here also
+        count in every group you&apos;re in.
       </p>
       {loading && <p className="muted">Loading your solo log…</p>}
       {error && <div className="error">{error}</div>}

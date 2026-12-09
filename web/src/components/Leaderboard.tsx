@@ -93,6 +93,13 @@ export default function Leaderboard({
           : null
         const missed =
           hasWeighIn && !weighedInThisPeriod.has(entry.user_id) && group.status !== 'finished'
+        // Total lost in the member's display unit. Shown next to the %
+        // when the board ranks by % (when it ranks by lbs, the main
+        // number already is the total lost).
+        const totalLost =
+          entry.lost_kg == null
+            ? null
+            : entry.lost_kg * (unitPref === 'kg' ? 1 : 2.20462)
         return (
           <div key={entry.user_id} className="leader-row">
             <div className="leader-rank">{rank ?? '—'}</div>
@@ -107,6 +114,13 @@ export default function Leaderboard({
               </div>
               <div className="leader-sub">
                 {formatLost(entry, metric, unitPref)}
+                {metric === 'percent' && totalLost != null && (
+                  <span>
+                    {' '}
+                    · {totalLost > 0 ? '−' : totalLost < 0 ? '+' : ''}
+                    {Math.abs(totalLost).toFixed(1)} {unitPref} total
+                  </span>
+                )}
                 {entry.latest_weight_kg != null && (
                   <span> · now {formatWeight(entry.latest_weight_kg, unitPref)}</span>
                 )}
@@ -121,9 +135,16 @@ export default function Leaderboard({
                 )}
               </div>
               <div className="leader-sub">
-                {entry.latest_recorded_at
-                  ? `Last weigh-in ${formatDate(entry.latest_recorded_at.slice(0, 10))}`
-                  : 'No weigh-in yet'}
+                {entry.start_weight_kg != null ? (
+                  <span>
+                    Start {formatWeight(entry.start_weight_kg, unitPref)}
+                    {entry.latest_recorded_at
+                      ? ` · Last weigh-in ${formatDate(entry.latest_recorded_at.slice(0, 10))}`
+                      : ''}
+                  </span>
+                ) : (
+                  'No weigh-in yet'
+                )}
                 {missed && <span> · missed this period</span>}
               </div>
               <StatusBadges status={statusByUser[entry.user_id]} />

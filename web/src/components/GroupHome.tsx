@@ -8,7 +8,7 @@ import type {
   Profile,
   UnitPref,
 } from '../lib/types'
-import { currentPeriodStart, formatDate, nextWeighInDue, periodLabel } from '../lib/dates'
+import { currentPeriodStart, formatDate, nextWeighInDue, periodLabel, toISODate } from '../lib/dates'
 import { formatMoney } from '../lib/units'
 import Leaderboard from './Leaderboard'
 import CheckInButtons from './CheckInButtons'
@@ -31,8 +31,14 @@ export default function GroupHome({ group, user, profile }: Props) {
   const [refreshKey, setRefreshKey] = useState(0)
 
   const unitPref: UnitPref = profile?.unit_pref ?? 'lbs'
+  // Support groups and finished competitions: weigh in whenever, one
+  // a day. Competition groups: one weigh-in per cadence period.
+  const isSupportMode = group.kind === 'support' || group.status === 'finished'
+  const today = toISODate(new Date())
   const periodStart = currentPeriodStart(group.start_date, group.cadence)
-  const due = nextWeighInDue(group.start_date, group.end_date, group.cadence)
+  const due = group.end_date
+    ? nextWeighInDue(group.start_date, group.end_date, group.cadence)
+    : today
   const myEntry = entries.find((e) => e.user_id === user.id)
   const myRank =
     myEntry == null
@@ -69,22 +75,28 @@ export default function GroupHome({ group, user, profile }: Props) {
       for (const s of (statusRows ?? []) as MemberStatus[]) byUser[s.user_id] = s
       setStatusByUser(byUser)
 
-      const { data: periodRows } = await supabase
-        .from('weigh_ins')
+      // Weighed in this period? Profile weigh-ins (solo_weigh_ins) —
+      // one per day in support mode, one per cadence period otherwise.
+      // Only members of this group count.
+      const memberIds = list.map((e) => e.user_id)
+      let wq = supabase
+        .from('solo_weigh_ins')
         .select('user_id')
-        .eq('group_id', group.id)
-        .eq('period_start', periodStart)
+        .in('user_id', memberIds)
+        .gte('weighed_on', isSupportMode ? today : periodStart)
+      if (!isSupportMode) wq = wq.lte('weighed_on', due)
+      const { data: periodRows } = await wq
       setWeighedIn(new Set(((periodRows ?? []) as { user_id: string }[]).map((r) => r.user_id)))
 
       // Pot total is buy-in x paid count, among current members only.
-      const memberIds = new Set(list.map((e) => e.user_id))
+      const memberIdSet = new Set(memberIds)
       const { data: potRows } = await supabase
         .from('pot_payments')
         .select('user_id, status')
         .eq('group_id', group.id)
       setPaidCount(
         ((potRows ?? []) as { user_id: string; status: string }[]).filter(
-          (p) => p.status === 'paid' && memberIds.has(p.user_id),
+          (p) => p.status === 'paid' && memberIdSet.has(p.user_id),
         ).length,
       )
       setLoading(false)
@@ -95,13 +107,20 @@ export default function GroupHome({ group, user, profile }: Props) {
 
   return (
     <div>
-      <div className={iWeighedIn ? 'notice' : 'due-banner'}>
-        {periodLabel(group.start_date, group.cadence)} · next weigh-in due{' '}
-        {formatDate(due)}
-        {iWeighedIn
-          ? ' — you weighed in this period ✓'
-          : ' — you haven’t weighed in yet this period'}
-      </div>
+      {isSupportMode ? (
+        <div className="notice">
+          Support mode — weigh in whenever you like, once a day.
+          {iWeighedIn ? ' You weighed in today ✓' : ''}
+        </div>
+      ) : (
+        <div className={iWeighedIn ? 'notice' : 'due-banner'}>
+          {periodLabel(group.start_date, group.cadence)} · next weigh-in due{' '}
+          {formatDate(due)}
+          {iWeighedIn
+            ? ' — you weighed in this period ✓'
+            : ' — you haven’t weighed in yet this period'}
+        </div>
+      )}
 
       {myEntry && myRank != null && (myEntry.percent_lost != null || myEntry.lost_kg != null) && (
         <div className="card">
@@ -145,22 +164,23 @@ export default function GroupHome({ group, user, profile }: Props) {
         )}
       </div>
 
-      <div className="card">
-        <h2>Pot</h2>
-        <p style={{ margin: 0 }}>
-          <strong>{formatMoney(potTotal)}</strong> in the pot · {paidCount} of{' '}
-          {memberCount} paid
-        </p>
-        <p className="small muted" style={{ margin: '8px 0 0' }}>
-          The app only tracks who paid — money moves to the admin&apos;s account
-          outside the app.
-        </p>
-      </div>
+      {group.kind !== 'support' && (
+        <div className="card">
+          <h2>Pot</h2>
+          <p style={{ margin: 0 }}>
+            <strong>{formatMoney(potTotal)}</strong> in the pot · {paidCount} of{' '}
+            {memberCount} paid
+          </p>
+          <p className="small muted" style={{ margin: '8px 0 0' }}>
+            The app only tracks who paid — money moves to the admin&apos;s account
+            outside the app.
+          </p>
+        </div>
+      )}
 
       <div className="card">
         <h2>Check in</h2>
         <CheckInButtons
-          group={group}
           user={user}
           onCheckedIn={() => setRefreshKey((k) => k + 1)}
         />

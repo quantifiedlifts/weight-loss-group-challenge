@@ -156,19 +156,28 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
         <button key={g.id} className="list-row" type="button" onClick={() => onOpenGroup(g.id)}>
           <div className="row-title">{g.name}</div>
           <div className="row-meta">
-            {formatDate(g.start_date)} – {formatDate(g.end_date)}
+            {g.kind === 'support'
+              ? `Started ${formatDate(g.start_date)} · No end date`
+              : `${formatDate(g.start_date)} – ${g.end_date ? formatDate(g.end_date) : 'no end date'}`}
           </div>
           <div>
             <span className="badge">{g.status}</span>
-            <span className="badge">{CADENCE_LABELS[g.cadence]}</span>
+            <span className="badge">
+              {g.kind === 'support' ? 'Support group' : 'Competition'}
+            </span>
+            {g.kind === 'competition' && <span className="badge">{CADENCE_LABELS[g.cadence]}</span>}
             <span className="badge">{RANKING_LABELS[g.ranking_metric]}</span>
-            {g.buy_in_cents > 0 && (
+            {g.kind === 'competition' && g.buy_in_cents > 0 && (
               <span className="badge">${(g.buy_in_cents / 100).toFixed(0)} buy-in</span>
             )}
           </div>
           <div className="row-meta">
-            {rankFor(g)} · Next weigh-in due{' '}
-            {formatDate(nextWeighInDue(g.start_date, g.end_date, g.cadence))}
+            {rankFor(g)}
+            {g.status === 'closed'
+              ? ' · Closed'
+              : g.kind === 'support' || g.status === 'finished'
+                ? ' · Support mode — weigh in whenever'
+                : ` · Next weigh-in due ${formatDate(nextWeighInDue(g.start_date, g.end_date ?? g.start_date, g.cadence))}`}
           </div>
         </button>
       ))}

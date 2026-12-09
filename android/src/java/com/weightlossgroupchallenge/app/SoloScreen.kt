@@ -26,7 +26,7 @@ class SoloScreen(private val act: MainActivity) : Screen {
 
         val card = act.card()
         card.addView(act.title("Track solo — no group needed"))
-        card.addView(act.sub("Log your weight weekly and your measurements when you want. Same % math as the groups, just you vs you."))
+        card.addView(act.sub("Log your weight weekly and your measurements when you want. Same % math as the groups, just you vs you. Your weigh-ins here also count in every group you're in."))
         err = act.errorBox()
         notice = act.noticeBox()
         card.addView(err)

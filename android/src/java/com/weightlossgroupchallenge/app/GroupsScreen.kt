@@ -23,7 +23,7 @@ class GroupsScreen(private val act: MainActivity) : Screen {
         // Solo tracking — no group needed.
         val soloCard = act.card()
         soloCard.addView(act.title("Track solo — no group needed", 18f))
-        soloCard.addView(act.sub("Log your weight weekly and your measurements when you want. Same % math as the groups, just you vs you."))
+        soloCard.addView(act.sub("Log your weight weekly and your measurements when you want. Same % math as the groups, just you vs you. Your weigh-ins here also count in every group you're in."))
         val soloSummary = act.sub("")
         soloCard.addView(soloSummary)
         soloCard.addView(act.secondaryBtn("Open solo tracker") { act.push(SoloScreen(act)) })
@@ -160,12 +160,16 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                 for (g in groups) {
                     val card = act.card()
                     card.addView(act.title(g.name, 17f))
-                    card.addView(act.sub("${formatDate(g.startDate)} – ${formatDate(g.endDate)}"))
+                    card.addView(act.sub(
+                        if (g.kind == "support") "Started ${formatDate(g.startDate)} · No end date"
+                        else "${formatDate(g.startDate)} – ${if (g.endDate != null) formatDate(g.endDate!!) else "no end date"}"
+                    ))
                     val badges = act.row()
                     badges.addView(act.badge(g.status))
-                    badges.addView(act.badge(cadenceLabel(g.cadence)))
+                    badges.addView(act.badge(if (g.kind == "support") "Support group" else "Competition"))
+                    if (g.kind != "support") badges.addView(act.badge(cadenceLabel(g.cadence)))
                     badges.addView(act.badge(rankingLabel(g.rankingMetric)))
-                    if (g.buyInCents > 0) badges.addView(act.badge("$${g.buyInCents / 100} buy-in"))
+                    if (g.kind == "competition" && g.buyInCents > 0) badges.addView(act.badge("$${g.buyInCents / 100} buy-in"))
                     card.addView(badges)
                     val entry = ranks[g.id]
                     val rankText = when {
@@ -176,7 +180,12 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                             "#${entry.rankLbs} · ${String.format("%.1f", entry.lostKg * LB_PER_KG)} lbs lost"
                         else -> "#${if (g.rankingMetric == "percent") entry.rankPercent else entry.rankLbs}"
                     }
-                    card.addView(act.sub("$rankText · Next weigh-in due ${formatDate(nextWeighInDue(g.startDate, g.endDate, g.cadence))}"))
+                    val dueText = when {
+                        g.status == "closed" -> " · Closed"
+                        g.kind == "support" || g.status == "finished" -> " · Support mode — weigh in whenever"
+                        else -> " · Next weigh-in due ${formatDate(nextWeighInDue(g.startDate, g.endDate ?: g.startDate, g.cadence))}"
+                    }
+                    card.addView(act.sub("$rankText$dueText"))
                     card.setOnClickListener { act.push(GroupDetailScreen(act, g.id)) }
                     listCol.addView(card)
                 }

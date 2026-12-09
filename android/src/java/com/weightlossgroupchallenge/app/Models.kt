@@ -30,9 +30,10 @@ data class Group(
     val adminId: String,
     val inviteCode: String,
     val inviteToken: String,
+    val kind: String,
     val status: String,
     val startDate: String,
-    val endDate: String,
+    val endDate: String?,
     val cadence: String,
     val rankingMetric: String,
     val buyInCents: Int,
@@ -48,9 +49,10 @@ data class Group(
             j.optString("admin_id"),
             j.optString("invite_code"),
             j.optString("invite_token"),
+            j.optString("kind", "competition"),
             j.optString("status", "upcoming"),
             j.optString("start_date"),
-            j.optString("end_date"),
+            if (j.isNull("end_date")) null else j.optString("end_date"),
             j.optString("cadence", "weekly"),
             j.optString("ranking_metric", "percent"),
             j.optInt("buy_in_cents", 0),
@@ -134,6 +136,32 @@ data class MemberStatus(
             if (j.isNull("last_check_in_at")) null else j.optString("last_check_in_at"),
             if (j.isNull("fasting_since")) null else j.optString("fasting_since")
         )
+    }
+}
+
+/** One profile weigh-in (solo_weigh_ins, 007): the single source of truth
+ * for a member's weight — group leaderboards read it. displayName is
+ * filled in by feed queries (profiles join). */
+data class ProfileWeighIn(
+    val id: String,
+    val userId: String,
+    val weighedOn: String,
+    val weightKg: Double,
+    val recordedAt: String,
+    val displayName: String? = null
+) {
+    companion object {
+        fun fromJson(j: JSONObject): ProfileWeighIn {
+            val p = j.optJSONObject("profiles")
+            return ProfileWeighIn(
+                j.optString("id"),
+                j.optString("user_id"),
+                j.optString("weighed_on"),
+                j.optDouble("weight_kg"),
+                j.optString("recorded_at"),
+                p?.optString("display_name")
+            )
+        }
     }
 }
 

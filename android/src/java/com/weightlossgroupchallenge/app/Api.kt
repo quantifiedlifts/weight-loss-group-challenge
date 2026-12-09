@@ -58,14 +58,15 @@ class Api(val supa: Supa) {
     }
 
     fun createGroup(
-        name: String, startDate: String, endDate: String, cadence: String,
+        name: String, kind: String, startDate: String, endDate: String?, cadence: String,
         rankingMetric: String, buyInCents: Int, chatLink: String, potNote: String, referralLink: String
     ): Res<Group> {
         val body = JSONObject()
             .put("name", name)
             .put("admin_id", uid)
+            .put("kind", kind)
             .put("start_date", startDate)
-            .put("end_date", endDate)
+            .put("end_date", if (endDate == null) JSONObject.NULL else endDate)
             .put("cadence", cadence)
             .put("ranking_metric", rankingMetric)
             .put("buy_in_cents", buyInCents)
@@ -172,55 +173,49 @@ class Api(val supa: Supa) {
         }
     }
 
-    // ---- Weigh-ins ----
+    // ---- Weigh-ins (007): weight lives on the profile (solo_weigh_ins,
+    // one per day). One weigh-in counts in every group the member is in.
+    // The old per-group weigh_ins table is superseded — do not use it. ----
 
-    fun weighedInUserIds(groupId: String, periodStart: String): Res<Set<String>> {
-        return when (val r = supa.restArr("GET", "weigh_ins",
-            "select=user_id&group_id=${supa.eq(groupId)}&period_start=${supa.eq(periodStart)}")) {
+    /** User ids of members with a profile weigh-in in [fromDate, toDate]. */
+    fun weighedInUserIds(memberIds: List<String>, fromDate: String, toDate: String?): Res<Set<String>> {
+        if (memberIds.isEmpty()) return Res.Ok(emptySet())
+        var q = "select=user_id&user_id=${supa.inList(memberIds)}&weighed_on=gte.$fromDate"
+        if (toDate != null) q += "&weighed_on=lte.$toDate"
+        return when (val r = supa.restArr("GET", "solo_weigh_ins", q)) {
             is Res.Ok -> Res.Ok((0 until r.v.length()).map { r.v.getJSONObject(it).optString("user_id") }.toSet())
             is Res.Err -> Res.Err(r.msg)
         }
     }
 
-    fun myWeighInThisPeriod(groupId: String, periodStart: String): Res<WeighIn?> {
-        return when (val r = supa.restArr("GET", "weigh_ins",
-            "select=*&group_id=${supa.eq(groupId)}&user_id=${supa.eq(uid)}&period_start=${supa.eq(periodStart)}")) {
-            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else WeighIn.fromJson(r.v.getJSONObject(0)))
+    /** My profile weigh-in in [fromDate, toDate], most recent first. */
+    fun myWeighInThisPeriod(fromDate: String, toDate: String?): Res<SoloWeighIn?> {
+        var q = "select=*&user_id=${supa.eq(uid)}&weighed_on=gte.$fromDate"
+        if (toDate != null) q += "&weighed_on=lte.$toDate"
+        q += "&order=weighed_on.desc&limit=1"
+        return when (val r = supa.restArr("GET", "solo_weigh_ins", q)) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else SoloWeighIn.fromJson(r.v.getJSONObject(0)))
             is Res.Err -> Res.Err(r.msg)
         }
     }
 
-    fun lastWeighIn(groupId: String): Res<WeighIn?> {
-        return when (val r = supa.restArr("GET", "weigh_ins",
-            "select=*&group_id=${supa.eq(groupId)}&user_id=${supa.eq(uid)}&order=recorded_at.desc&limit=1")) {
-            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else WeighIn.fromJson(r.v.getJSONObject(0)))
+    /** My most recent profile weigh-in overall. */
+    fun lastWeighIn(): Res<SoloWeighIn?> {
+        return when (val r = supa.restArr("GET", "solo_weigh_ins",
+            "select=*&user_id=${supa.eq(uid)}&order=weighed_on.desc&limit=1")) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else SoloWeighIn.fromJson(r.v.getJSONObject(0)))
             is Res.Err -> Res.Err(r.msg)
         }
     }
 
-    fun submitWeighIn(groupId: String, periodStart: String, weightKg: Double): Res<WeighIn> {
-        val body = JSONObject()
-            .put("group_id", groupId)
-            .put("user_id", uid)
-            .put("period_start", periodStart)
-            .put("weight_kg", Math.round(weightKg * 100) / 100.0)
-        return when (val r = supa.restObj("POST", "weigh_ins", "select=*", body.toString(), "return=representation")) {
-            is Res.Ok -> Res.Ok(WeighIn.fromJson(r.v))
-            is Res.Err -> Res.Err(r.msg)
-        }
-    }
+    /** Log today's weight on the profile (one per day, unique per user+day). */
+    fun submitWeighIn(weightKg: Double): Res<SoloWeighIn> = submitSoloWeighIn(todayISO(), weightKg)
 
-    fun weighInsFeed(groupId: String, limit: Int = 30): Res<List<WeighIn>> {
-        return when (val r = supa.restArr("GET", "weigh_ins",
-            "select=id,recorded_at,weight_kg,profiles(display_name)&group_id=${supa.eq(groupId)}&order=recorded_at.desc&limit=$limit")) {
-            is Res.Ok -> Res.Ok((0 until r.v.length()).map {
-                val j = r.v.getJSONObject(it)
-                WeighIn(
-                    j.optString("id"), groupId, "", "",
-                    j.optDouble("weight_kg"), j.optString("recorded_at"),
-                    j.optJSONObject("profiles")?.optString("display_name")
-                )
-            })
+    fun profileWeighInsFeed(memberIds: List<String>, startDate: String, limit: Int = 30): Res<List<ProfileWeighIn>> {
+        if (memberIds.isEmpty()) return Res.Ok(emptyList())
+        return when (val r = supa.restArr("GET", "solo_weigh_ins",
+            "select=id,user_id,weighed_on,weight_kg,recorded_at,profiles(display_name)&user_id=${supa.inList(memberIds)}&weighed_on=gte.$startDate&order=weighed_on.desc&limit=$limit")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { ProfileWeighIn.fromJson(r.v.getJSONObject(it)) })
             is Res.Err -> Res.Err(r.msg)
         }
     }
@@ -281,31 +276,26 @@ class Api(val supa: Supa) {
     }
 
     // ---- Check-ins / props / fasts / feed ----
+    // (007): check-ins live on the profile (profile_check_ins) — one
+    // check-in shows in every group the member is in. The old per-group
+    // check_ins table is superseded — do not use it.
 
-    fun insertCheckIn(groupId: String, activity: String, gymName: String?): Res<Unit> {
+    fun insertCheckIn(activity: String, gymName: String?): Res<Unit> {
         val body = JSONObject()
-            .put("group_id", groupId)
             .put("user_id", uid)
             .put("activity", activity)
             .put("gym_name", if (gymName.isNullOrBlank()) JSONObject.NULL else gymName)
-        return when (val r = supa.rest("POST", "check_ins", "", body.toString())) {
+        return when (val r = supa.rest("POST", "profile_check_ins", "", body.toString())) {
             is Res.Ok -> Res.Ok(Unit)
             is Res.Err -> Res.Err(r.msg)
         }
     }
 
-    fun checkInsFeed(groupId: String, limit: Int = 30): Res<List<CheckInRow>> {
-        return when (val r = supa.restArr("GET", "check_ins",
-            "select=id,checked_in_at,activity,gym_name,profiles(display_name)&group_id=${supa.eq(groupId)}&order=checked_in_at.desc&limit=$limit")) {
-            is Res.Ok -> Res.Ok((0 until r.v.length()).map {
-                val j = r.v.getJSONObject(it)
-                CheckInRow(
-                    j.optString("id"), "", j.optString("activity"),
-                    if (j.isNull("gym_name")) null else j.optString("gym_name"),
-                    j.optString("checked_in_at"),
-                    j.optJSONObject("profiles")?.optString("display_name") ?: "Member"
-                )
-            })
+    fun checkInsFeed(memberIds: List<String>, limit: Int = 30): Res<List<CheckInRow>> {
+        if (memberIds.isEmpty()) return Res.Ok(emptyList())
+        return when (val r = supa.restArr("GET", "profile_check_ins",
+            "select=id,user_id,checked_in_at,activity,gym_name,profiles(display_name)&user_id=${supa.inList(memberIds)}&order=checked_in_at.desc&limit=$limit")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { CheckInRow.fromJson(r.v.getJSONObject(it)) })
             is Res.Err -> Res.Err(r.msg)
         }
     }
@@ -417,6 +407,18 @@ class Api(val supa: Supa) {
         return when (val r = supa.restArr("GET", "pot_payments",
             "select=status&group_id=${supa.eq(groupId)}&status=eq.paid")) {
             is Res.Ok -> Res.Ok(r.v.length())
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Reset the pot for a new competition: everyone unpaid (admin only). */
+    fun resetPot(groupId: String): Res<Unit> {
+        val body = JSONObject()
+            .put("status", "unpaid")
+            .put("marked_by", JSONObject.NULL)
+            .put("marked_at", JSONObject.NULL)
+        return when (val r = supa.rest("PATCH", "pot_payments", "group_id=${supa.eq(groupId)}", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
             is Res.Err -> Res.Err(r.msg)
         }
     }

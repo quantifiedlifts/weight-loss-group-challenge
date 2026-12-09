@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
-import type { CheckIn, Fast, Group, GroupMember, WeighIn } from '../lib/types'
+import type { CheckInActivity, Fast, Group, GroupMember, ProfileCheckIn, ProfileWeighIn } from '../lib/types'
 import { ACTIVITY_EMOJI, ACTIVITY_LABELS } from '../lib/types'
 import { formatWeight, timeAgo } from '../lib/units'
 
@@ -24,7 +24,7 @@ type FeedItem =
       id: string
       at: string
       name: string
-      activity: CheckIn['activity']
+      activity: CheckInActivity
       gymName: string | null
       checkInId: string
     }
@@ -53,18 +53,27 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
     setError('')
     const merged: FeedItem[] = []
 
-    const { data: weighIns, error: wError } = await supabase
-      .from('weigh_ins')
-      .select('id, recorded_at, weight_kg, profiles(display_name)')
+    // Members first — weigh-ins and check-ins both live on the profile
+    // (007), so the feed shows profile activity of this group's members.
+    const { data: memberRows } = await supabase
+      .from('group_members')
+      .select('user_id')
       .eq('group_id', group.id)
-      .order('recorded_at', { ascending: false })
+    const memberIds = ((memberRows ?? []) as { user_id: string }[]).map((r) => r.user_id)
+
+    const { data: weighIns, error: wError } = await supabase
+      .from('solo_weigh_ins')
+      .select('id, recorded_at, weighed_on, weight_kg, profiles(display_name)')
+      .in('user_id', memberIds)
+      .gte('weighed_on', group.start_date)
+      .order('weighed_on', { ascending: false })
       .limit(FEED_LIMIT)
     if (wError) {
       setError(wError.message)
       setLoading(false)
       return
     }
-    for (const w of (weighIns ?? []) as unknown as (WeighIn & {
+    for (const w of (weighIns ?? []) as unknown as (ProfileWeighIn & {
       profiles: { display_name: string } | null
     })[]) {
       merged.push({
@@ -77,12 +86,12 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
     }
 
     const { data: checkIns } = await supabase
-      .from('check_ins')
+      .from('profile_check_ins')
       .select('id, checked_in_at, activity, gym_name, profiles(display_name)')
-      .eq('group_id', group.id)
+      .in('user_id', memberIds)
       .order('checked_in_at', { ascending: false })
       .limit(FEED_LIMIT)
-    const checkInList = (checkIns ?? []) as unknown as (CheckIn & {
+    const checkInList = (checkIns ?? []) as unknown as (ProfileCheckIn & {
       profiles: { display_name: string } | null
     })[]
     for (const c of checkInList) {
@@ -98,11 +107,6 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
     }
 
     // Fasts have no group_id — include fasts of people in this group.
-    const { data: memberRows } = await supabase
-      .from('group_members')
-      .select('user_id')
-      .eq('group_id', group.id)
-    const memberIds = ((memberRows ?? []) as { user_id: string }[]).map((r) => r.user_id)
     if (memberIds.length > 0) {
       const { data: fasts } = await supabase
         .from('fasts')

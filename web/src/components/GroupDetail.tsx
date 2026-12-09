@@ -103,7 +103,16 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
 
   const isAdmin = group.admin_id === user.id
   const unitPref = profile?.unit_pref ?? 'lbs'
-  const visibleTabs = TABS.filter((t) => !t.adminOnly || isAdmin)
+  const isSupport = group.kind === 'support'
+  const isClosed = group.status === 'closed'
+  // Closed groups are read-only: leaderboard + members only.
+  // Support groups have no pot.
+  const visibleTabs = TABS.filter((t) => {
+    if (t.adminOnly && !isAdmin) return false
+    if (isClosed && t.id !== 'home' && t.id !== 'members') return false
+    if (isSupport && t.id === 'pot') return false
+    return true
+  })
 
   return (
     <div>
@@ -115,14 +124,25 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
         <h2 style={{ margin: '0 0 4px', fontSize: 22 }}>{group.name}</h2>
         <div>
           <span className="badge">{group.status}</span>
+          <span className="badge">{isSupport ? 'Support group' : 'Competition'}</span>
           {isAdmin && <span className="badge accent">You are the admin</span>}
           {group.winner_id && <span className="badge accent">Finished</span>}
         </div>
         <p className="small muted" style={{ margin: '8px 0 0' }}>
-          {formatDate(group.start_date)} – {formatDate(group.end_date)} ·{' '}
-          {CADENCE_LABELS[group.cadence]} · Ranked by{' '}
-          {RANKING_LABELS[group.ranking_metric]} · Buy-in{' '}
-          {formatMoney(group.buy_in_cents)}
+          {isSupport ? (
+            <>
+              Started {formatDate(group.start_date)} · No end date · Weigh in
+              whenever · Ranked by {RANKING_LABELS[group.ranking_metric]}
+            </>
+          ) : (
+            <>
+              {formatDate(group.start_date)} –{' '}
+              {group.end_date ? formatDate(group.end_date) : 'no end date'} ·{' '}
+              {CADENCE_LABELS[group.cadence]} · Ranked by{' '}
+              {RANKING_LABELS[group.ranking_metric]} · Buy-in{' '}
+              {formatMoney(group.buy_in_cents)}
+            </>
+          )}
           {group.group_chat_link && (
             <>
               {' · '}
@@ -132,6 +152,12 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
             </>
           )}
         </p>
+        {isClosed && (
+          <p className="small" style={{ margin: '8px 0 0' }}>
+            This group is closed. Members keep their profiles and history, but
+            nothing new can be added.
+          </p>
+        )}
       </div>
 
       <div className="tabs" role="tablist">

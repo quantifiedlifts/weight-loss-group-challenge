@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
-import type { CheckInActivity, Group } from '../lib/types'
+import type { CheckInActivity } from '../lib/types'
 import { ACTIVITY_EMOJI, ACTIVITY_LABELS } from '../lib/types'
 
 interface Props {
-  group: Group
   user: User
   onCheckedIn: () => void
 }
@@ -13,10 +12,11 @@ interface Props {
 const ACTIVITIES: CheckInActivity[] = ['gym', 'walk', 'run']
 
 /**
- * Big one-tap check-in buttons (plan §6b). One tap inserts a check_ins
- * row; gym takes an optional gym name. Check-ins never affect ranking.
+ * Big one-tap check-in buttons (plan §6b). One tap inserts a
+ * profile_check_ins row — it shows in every group the member is in.
+ * Check-ins never affect ranking.
  */
-export default function CheckInButtons({ group, user, onCheckedIn }: Props) {
+export default function CheckInButtons({ user, onCheckedIn }: Props) {
   const [gymName, setGymName] = useState('')
   const [showGymName, setShowGymName] = useState(false)
   const [busy, setBusy] = useState<CheckInActivity | null>(null)
@@ -28,8 +28,7 @@ export default function CheckInButtons({ group, user, onCheckedIn }: Props) {
     setError('')
     setNotice('')
     setBusy(activity)
-    const { error } = await supabase.from('check_ins').insert({
-      group_id: group.id,
+    const { error } = await supabase.from('profile_check_ins').insert({
       user_id: user.id,
       activity,
       gym_name: activity === 'gym' ? gymName.trim() || null : null,

@@ -402,8 +402,8 @@ textarea {
   scrollbar-width: none;
 }
 
-/* Five tabs must fit a 360px phone without cutting "Members" off. */
-@media (max-width: 420px) {
+/* Five tabs must fit a phone without cutting "Members" off. */
+@media (max-width: 480px) {
   .tabs {
     gap: 4px;
   }

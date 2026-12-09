@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { DEMO_MEMBERS, downloadDemoCsv } from '../lib/demoData'
+import { getDisplayPrefs, setFontPref, setThemePref, type FontSizePref, type ThemePref } from '../lib/display'
 
 type Props = {
   onSignIn: () => void
@@ -18,6 +19,8 @@ const INVITE_TEXT =
  */
 export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }: Props) {
   const [copied, setCopied] = useState(false)
+  const [fontPref, setFontPrefState] = useState<FontSizePref>(() => getDisplayPrefs().font)
+  const [themePref, setThemePrefState] = useState<ThemePref>(() => getDisplayPrefs().theme)
 
   async function copyInvite() {
     try {
@@ -36,6 +39,8 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
         <a href="#leaderboard">Leaderboard</a>
         <a href="#public">Public groups</a>
         <a href="#pricing">Pricing</a>
+        <a href="#display">Display</a>
+        <a href="#donate">Donate</a>
         <a href="#faq">FAQ</a>
         <button className="landing-nav-cta" type="button" onClick={onCreateAccount}>
           Start free
@@ -78,13 +83,12 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
           <div className="leader-row" key={m.rank}>
             <div className="leader-rank">{m.rank}</div>
             <div className="leader-main">
-              <div className="leader-name">{m.name}</div>
+              <div className="leader-name">
+                {m.name} <span className="badge accent">{m.note}</span>
+              </div>
               <div className="leader-sub">
                 {m.thisWeek} this week · {m.overall} overall
                 {m.back !== '—' && ` · ${m.back}`}
-              </div>
-              <div>
-                <span className="badge accent">{m.note}</span>
               </div>
             </div>
           </div>
@@ -199,12 +203,63 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
         <p>
           The app is free. No subscription, no cut. The admin holds the buy-in
           separately — for example in a Wealthsimple account — and the app
-          never holds money.
+          never holds money. Donations are welcome and help keep it free, but
+          never required.
         </p>
         <ul>
           <li>Free. No subscription, no account beyond this one.</li>
           <li>Android and web from day one. iPhone users use the web app.</li>
         </ul>
+      </div>
+
+      <div className="card" id="display">
+        <h2>Display</h2>
+        <p className="small muted" style={{ marginTop: -6 }}>
+          Text size and light or dark mode, saved on this device only — no
+          account needed. The same settings are on your Profile once you sign
+          in.
+        </p>
+        <label>Text size</label>
+        <div className="segmented">
+          {(['normal', 'large', 'xl'] as FontSizePref[]).map((f) => (
+            <button
+              key={f}
+              type="button"
+              className={fontPref === f ? 'selected' : ''}
+              onClick={() => {
+                setFontPref(f)
+                setFontPrefState(f)
+              }}
+            >
+              {f === 'normal' ? 'Normal' : f === 'large' ? 'Large' : 'Extra large'}
+            </button>
+          ))}
+        </div>
+        <label>Theme</label>
+        <div className="segmented">
+          {(['light', 'dark'] as ThemePref[]).map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={themePref === t ? 'selected' : ''}
+              onClick={() => {
+                setThemePref(t)
+                setThemePrefState(t)
+              }}
+            >
+              {t === 'light' ? 'Light' : 'Dark'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card" id="donate">
+        <h2>Donate</h2>
+        <p>
+          The app is free and always will be — no subscription, no cut of the
+          pot. If you like it, feel free to donate. Donations are welcome and
+          accepted, and they help keep the app free.
+        </p>
       </div>
 
       <div className="card" id="faq">
@@ -231,7 +286,9 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
           <p>
             Yes. The app is free and takes zero cut. The admin holds the buy-in
             separately — for example in a Wealthsimple account. The app never
-            holds money.
+            holds money. If you like it, feel free to donate — donations are
+            welcome and accepted, and they help keep the app free. See Donate
+            in the menu.
           </p>
         </details>
         <details>

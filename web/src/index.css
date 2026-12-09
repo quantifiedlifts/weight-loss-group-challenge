@@ -501,3 +501,100 @@ textarea {
     padding-top: 24px;
   }
 }
+
+/* Landing v2 — sticky nav, hero, steps, FAQ. */
+
+.landing-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--bg);
+  padding: 8px 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.landing-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.landing-nav a {
+  flex: 0 0 auto;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.landing-nav a:hover {
+  background: var(--surface-raised);
+}
+
+.landing-nav-cta {
+  flex: 0 0 auto;
+  margin-left: auto;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.hero h2 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.steps li {
+  margin-bottom: 12px;
+}
+
+.steps li:last-child {
+  margin-bottom: 0;
+}
+
+#faq details {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+
+#faq details:first-of-type {
+  border-top: none;
+}
+
+#faq summary {
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+#faq details p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+#leaderboard,
+#how,
+#public,
+#pricing,
+#faq {
+  scroll-margin-top: 64px;
+}

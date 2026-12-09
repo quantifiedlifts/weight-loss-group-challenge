@@ -9,10 +9,12 @@ import GroupDetail from './components/GroupDetail'
 import ProfileScreen from './components/ProfileScreen'
 import JoinByLink from './components/JoinByLink'
 import LandingPage from './components/LandingPage'
+import DemoGroup from './components/DemoGroup'
 import AddToHomeScreen from './components/AddToHomeScreen'
 
 type View =
   | { name: 'landing' }
+  | { name: 'demo' }
   | { name: 'auth'; mode: 'signin' | 'signup' }
   | { name: 'groups' }
   | { name: 'create' }
@@ -176,6 +178,11 @@ export default function App() {
             initialMode={view.mode}
             onBack={() => setView({ name: 'landing' })}
           />
+        ) : view.name === 'demo' ? (
+          <DemoGroup
+            onBack={() => setView({ name: 'landing' })}
+            onCreateAccount={() => setView({ name: 'auth', mode: 'signup' })}
+          />
         ) : (
           <>
             {recoveryError && (
@@ -186,6 +193,7 @@ export default function App() {
             <LandingPage
               onSignIn={() => setView({ name: 'auth', mode: 'signin' })}
               onCreateAccount={() => setView({ name: 'auth', mode: 'signup' })}
+              onExploreDemo={() => setView({ name: 'demo' })}
             />
           </>
         )

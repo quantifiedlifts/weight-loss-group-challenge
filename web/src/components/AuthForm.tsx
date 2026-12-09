@@ -72,7 +72,17 @@ export default function AuthForm({ initialMode, onBack }: Props) {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: window.location.origin,
         })
-        if (error) throw error
+        if (error) {
+          // Supabase's built-in sender only allows a couple of emails an
+          // hour, so say that plainly instead of the raw error.
+          if (/rate limit/i.test(error.message)) {
+            setError(
+              'Supabase can only send a couple of reset emails per hour — wait about 30 minutes and try again.',
+            )
+            return
+          }
+          throw error
+        }
         setNotice('Check your email for a password reset link.')
       } else {
         const { error } = await supabase.auth.signInWithPassword({

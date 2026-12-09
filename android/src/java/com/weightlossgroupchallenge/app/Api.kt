@@ -216,6 +216,61 @@ class Api(val supa: Supa) {
         }
     }
 
+    // -- Solo tracking (migration 006): no group needed. -------------------
+
+    fun soloWeighIns(): Res<List<SoloWeighIn>> {
+        return when (val r = supa.restArr("GET", "solo_weigh_ins",
+            "select=*&user_id=${supa.eq(uid)}&order=weighed_on.desc&limit=20")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { SoloWeighIn.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun submitSoloWeighIn(date: String, weightKg: Double): Res<SoloWeighIn> {
+        val body = JSONObject()
+            .put("user_id", uid)
+            .put("weighed_on", date)
+            .put("weight_kg", Math.round(weightKg * 100) / 100.0)
+        return when (val r = supa.restObj("POST", "solo_weigh_ins", "select=*", body.toString(), "return=representation")) {
+            is Res.Ok -> Res.Ok(SoloWeighIn.fromJson(r.v))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun deleteSoloWeighIn(id: String): Res<Unit> {
+        return when (val r = supa.rest("DELETE", "solo_weigh_ins", "id=${supa.eq(id)}")) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun soloMeasurements(): Res<List<SoloMeasurement>> {
+        return when (val r = supa.restArr("GET", "solo_measurements",
+            "select=*&user_id=${supa.eq(uid)}&order=measured_on.desc&limit=20")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { SoloMeasurement.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Values in cm (converted at the call site). Nulls mean "not measured". */
+    fun submitSoloMeasurements(date: String, cm: Map<String, Double?>): Res<SoloMeasurement> {
+        val body = JSONObject().put("user_id", uid).put("measured_on", date)
+        for ((k, v) in cm) {
+            if (v != null) body.put(k, Math.round(v * 10) / 10.0) else body.put(k, JSONObject.NULL)
+        }
+        return when (val r = supa.restObj("POST", "solo_measurements", "select=*", body.toString(), "return=representation")) {
+            is Res.Ok -> Res.Ok(SoloMeasurement.fromJson(r.v))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun deleteSoloMeasurement(id: String): Res<Unit> {
+        return when (val r = supa.rest("DELETE", "solo_measurements", "id=${supa.eq(id)}")) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
     // ---- Check-ins / props / fasts / feed ----
 
     fun insertCheckIn(groupId: String, activity: String, gymName: String?): Res<Unit> {

@@ -14,10 +14,21 @@ class GroupsScreen(private val act: MainActivity) : Screen {
     private lateinit var listCol: LinearLayout
     private lateinit var err: TextView
     private lateinit var loading: TextView
+    private lateinit var soloSummaryView: TextView
 
     override fun view(): View {
         if (root != null) return root!!
         val col = act.column()
+
+        // Solo tracking — no group needed.
+        val soloCard = act.card()
+        soloCard.addView(act.title("Track solo — no group needed", 18f))
+        soloCard.addView(act.sub("Log your weight weekly and your measurements when you want. Same % math as the groups, just you vs you."))
+        val soloSummary = act.sub("")
+        soloCard.addView(soloSummary)
+        soloCard.addView(act.secondaryBtn("Open solo tracker") { act.push(SoloScreen(act)) })
+        col.addView(soloCard)
+        soloSummaryView = soloSummary
 
         // Join by invite code card
         val joinCard = act.card()
@@ -88,7 +99,40 @@ class GroupsScreen(private val act: MainActivity) : Screen {
         return scroll
     }
 
-    override fun onShow() = load()
+    override fun onShow() {
+        load()
+        loadSoloSummary()
+    }
+
+    private fun loadSoloSummary() {
+        if (!::soloSummaryView.isInitialized) return
+        bg {
+            val wRes = act.api.soloWeighIns()
+            val mRes = act.api.soloMeasurements()
+            ui {
+                if (wRes !is Res.Ok || mRes !is Res.Ok) return@ui
+                val w = (wRes as Res.Ok).v
+                val m = (mRes as Res.Ok).v
+                val unitPref = act.profile?.unitPref ?: "lbs"
+                val parts = ArrayList<String>()
+                if (w.isNotEmpty()) {
+                    val first = w.last()
+                    val latest = w.first()
+                    val pct = (first.weightKg - latest.weightKg) / first.weightKg * 100
+                    parts.add("${formatWeight(latest.weightKg, unitPref)} · ${if (pct >= 0) "−" else "+"}${String.format("%.2f", Math.abs(pct))}% from start")
+                }
+                if (m.isNotEmpty()) {
+                    val first = m.last()
+                    val latest = m.first()
+                    val total = latest.totalCm()
+                    val downIn = soloInchesDown(first, latest)
+                    parts.add(if (unitPref == "kg") "Total ${String.format("%.1f", total)} cm · down ${String.format("%.1f", downIn * 2.54)} cm" else "Total ${String.format("%.1f", total / 2.54)} in · down ${String.format("%.1f", downIn)} in")
+                }
+                soloSummaryView.text = parts.joinToString(" · ")
+                soloSummaryView.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+            }
+        }
+    }
 
     private fun load() {
         if (!::listCol.isInitialized) return

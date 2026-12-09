@@ -62,6 +62,10 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
         <p className="small muted" style={{ marginTop: 12 }}>
           Ranked by % lost · Private or public · Phone + web
         </p>
+        <p className="small">
+          Going solo? Track your own weight weekly without a group — same %
+          math, just you vs you.
+        </p>
       </div>
 
       <div className="card" id="leaderboard">
@@ -159,7 +163,13 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
             admin marks payments. The app never holds money.
           </li>
           <li>
-            <strong>Measurements</strong> — track more than the scale.
+            <strong>Measurements</strong> — six standard spots (waist, chest,
+            hips, arm, thigh, neck), with your total inches and inches down
+            on your profile.
+          </li>
+          <li>
+            <strong>Solo tracking</strong> — log your weight weekly without a
+            group. Same % math, just you vs you.
           </li>
         </ul>
       </div>
@@ -205,6 +215,15 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
             By percentage of body weight lost: (starting weight − current
             weight) ÷ starting weight × 100. A 250 lb person losing 10 lb is
             4.0% — that beats a 180 lb person losing 7 lb at 3.9%.
+          </p>
+        </details>
+        <details>
+          <summary>Can I use it without a group?</summary>
+          <p>
+            Yes. Make a profile and track solo — log your weight weekly and
+            your measurements when you want. Starting weight is the only
+            required bit; measurements are optional. You can join or start a
+            group any time later.
           </p>
         </details>
         <details>

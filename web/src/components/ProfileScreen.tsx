@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { Group, LeaderboardEntry, Profile, UnitPref } from '../lib/types'
 import { displayToKg, formatWeight, kgToDisplay } from '../lib/units'
+import { formatTotal, inchesDown, type SoloMeasurement } from '../lib/solo'
 import FastingClock from './FastingClock'
 
 /**
@@ -17,6 +18,8 @@ export default function ProfileScreen({ user }: { user: User }) {
   const [goalWeight, setGoalWeight] = useState('')
   const [unitPref, setUnitPref] = useState<UnitPref>('lbs')
   const [groupGoals, setGroupGoals] = useState<{ group: Group; entry: LeaderboardEntry }[]>([])
+  const [soloFirst, setSoloFirst] = useState<SoloMeasurement | null>(null)
+  const [soloLatest, setSoloLatest] = useState<SoloMeasurement | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -58,6 +61,18 @@ export default function ProfileScreen({ user }: { user: User }) {
         .filter((g) => byGroup.has(g.id))
         .map((g) => ({ group: g, entry: byGroup.get(g.id) as LeaderboardEntry })),
     )
+
+    // Solo measurements: first set is the starting point, latest is now.
+    const { data: solo } = await supabase
+      .from('solo_measurements')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('measured_on', { ascending: true })
+    const rows = (solo ?? []) as SoloMeasurement[]
+    if (rows.length > 0) {
+      setSoloFirst(rows[0])
+      setSoloLatest(rows[rows.length - 1])
+    }
     setLoading(false)
   }
 
@@ -195,6 +210,25 @@ export default function ProfileScreen({ user }: { user: User }) {
             {busy ? 'Saving…' : 'Save profile'}
           </button>
         </form>
+      </div>
+
+      <div className="card">
+        <h2>Measurements</h2>
+        {soloLatest && soloFirst ? (
+          <p>
+            Total {formatTotal(soloLatest, unitPref)} · down{' '}
+            {unitPref === 'kg'
+              ? `${(inchesDown(soloFirst, soloLatest) * 2.54).toFixed(1)} cm`
+              : `${inchesDown(soloFirst, soloLatest).toFixed(1)} in`}{' '}
+            so far
+          </p>
+        ) : (
+          <p className="small muted">
+            No measurements logged yet. They&apos;re optional — six standard
+            spots (waist, chest, hips, arm, thigh, neck). Log them from My
+            Groups → Track solo.
+          </p>
+        )}
       </div>
 
       <div className="card">

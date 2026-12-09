@@ -252,3 +252,70 @@ data class PotPayment(
 }
 
 data class PropRow(val checkInId: String, val userId: String)
+
+/** Solo tracking (migration 006): weight + measurements without a group. */
+data class SoloWeighIn(
+    val id: String,
+    val weighedOn: String,
+    val weightKg: Double,
+    val recordedAt: String
+) {
+    companion object {
+        fun fromJson(j: JSONObject) = SoloWeighIn(
+            j.optString("id"),
+            j.optString("weighed_on"),
+            j.optDouble("weight_kg"),
+            j.optString("recorded_at")
+        )
+    }
+}
+
+data class SoloMeasurement(
+    val id: String,
+    val measuredOn: String,
+    val waistCm: Double?,
+    val chestCm: Double?,
+    val hipsCm: Double?,
+    val armCm: Double?,
+    val thighCm: Double?,
+    val neckCm: Double?
+) {
+    companion object {
+        fun fromJson(j: JSONObject) = SoloMeasurement(
+            j.optString("id"),
+            j.optString("measured_on"),
+            if (j.isNull("waist_cm")) null else j.optDouble("waist_cm"),
+            if (j.isNull("chest_cm")) null else j.optDouble("chest_cm"),
+            if (j.isNull("hips_cm")) null else j.optDouble("hips_cm"),
+            if (j.isNull("arm_cm")) null else j.optDouble("arm_cm"),
+            if (j.isNull("thigh_cm")) null else j.optDouble("thigh_cm"),
+            if (j.isNull("neck_cm")) null else j.optDouble("neck_cm")
+        )
+    }
+
+    /** Sum of the fields provided, in cm. */
+    fun totalCm(): Double {
+        var t = 0.0
+        for (v in listOf(waistCm, chestCm, hipsCm, armCm, thighCm, neckCm)) {
+            if (v != null) t += v
+        }
+        return t
+    }
+}
+
+/** Inches lost: fields present in BOTH first and latest, (first − latest), summed. */
+fun soloInchesDown(first: SoloMeasurement, latest: SoloMeasurement): Double {
+    var downCm = 0.0
+    val pairs = listOf(
+        first.waistCm to latest.waistCm,
+        first.chestCm to latest.chestCm,
+        first.hipsCm to latest.hipsCm,
+        first.armCm to latest.armCm,
+        first.thighCm to latest.thighCm,
+        first.neckCm to latest.neckCm
+    )
+    for ((a, b) in pairs) {
+        if (a != null && b != null) downCm += a - b
+    }
+    return downCm / 2.54
+}

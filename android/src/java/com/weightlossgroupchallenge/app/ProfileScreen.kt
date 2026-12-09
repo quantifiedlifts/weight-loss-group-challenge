@@ -56,6 +56,8 @@ class ProfileScreen(private val act: MainActivity) : Screen {
             val byGroup = if (entriesRes is Res.Ok) entriesRes.v.associateBy { it.groupId } else emptyMap()
             val openFastRes = act.api.openFast()
             val openFast = if (openFastRes is Res.Ok) openFastRes.v else null
+            val soloMRes = act.api.soloMeasurements()
+            val soloM = if (soloMRes is Res.Ok) soloMRes.v else emptyList()
             ui {
                 col.removeAllViews()
                 val card = act.card()
@@ -184,6 +186,27 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     }
                     col.addView(goalCard)
                 }
+
+                // Measurements — total inches + inches down, from solo logs.
+                val mCard = act.card()
+                mCard.addView(act.title("Measurements", 17f))
+                if (soloM.isNotEmpty()) {
+                    val first = soloM.last()
+                    val latest = soloM.first()
+                    val total = latest.totalCm()
+                    val downIn = soloInchesDown(first, latest)
+                    mCard.addView(act.body(
+                        if (unitPref == "kg")
+                            "Total ${String.format("%.1f", total)} cm · down ${String.format("%.1f", downIn * 2.54)} cm so far"
+                        else
+                            "Total ${String.format("%.1f", total / 2.54)} in · down ${String.format("%.1f", downIn)} in so far",
+                        bold = true
+                    ))
+                    mCard.addView(act.sub("Six standard spots: waist, chest, hips, arm, thigh, neck. Log them from My Groups → Track solo."))
+                } else {
+                    mCard.addView(act.sub("No measurements logged yet. They're optional — six standard spots (waist, chest, hips, arm, thigh, neck). Log them from My Groups → Track solo."))
+                }
+                col.addView(mCard)
 
                 val fastCard = act.card()
                 fastCard.addView(act.title("Fasting clock", 17f))

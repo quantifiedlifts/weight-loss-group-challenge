@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import type { Group, LeaderboardEntry } from '../lib/types'
 import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
 import { formatDate, nextWeighInDue } from '../lib/dates'
+import SoloTracker from './SoloTracker'
 
 interface Props {
   user: User
@@ -106,6 +107,7 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
 
   return (
     <div>
+      <SoloTracker user={user} />
       <div className="card">
         <h2>Join a group</h2>
         <p className="small muted" style={{ margin: '0 0 8px' }}>

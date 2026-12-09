@@ -68,13 +68,12 @@ export default function DemoGroup({ onBack, onCreateAccount }: Props) {
               <div className="leader-rank">{m.rank}</div>
               <Avatar name={m.name} size={40} />
               <div className="leader-main">
-                <div className="leader-name">{m.name}</div>
+                <div className="leader-name">
+                  {m.name} <span className="badge accent">{m.note}</span>
+                </div>
                 <div className="leader-sub">
                   {m.thisWeek} this week · {m.overall} overall
                   {m.back !== '—' && ` · ${m.back}`}
-                </div>
-                <div>
-                  <span className="badge accent">{m.note}</span>
                 </div>
               </div>
             </div>

@@ -4,8 +4,8 @@ import android.text.InputType
 import android.view.View
 
 /** Sign in / Create account / Reset password. Email + password only, no social login (plan §10). */
-class AuthScreen(private val act: MainActivity) : Screen {
-    private var mode = "signin" // signin | signup | forgot
+class AuthScreen(private val act: MainActivity, startMode: String = "signin") : Screen {
+    private var mode = startMode // signin | signup | forgot
     private var root: View? = null
 
     override fun view(): View {
@@ -153,6 +153,7 @@ class AuthScreen(private val act: MainActivity) : Screen {
         card.addView(passInput)
         card.addView(submit)
         card.addView(switchRow)
+        card.addView(act.secondaryBtn("Look around first — try the demo") { act.push(DemoGroupScreen(act)) })
         refresh()
 
         val scroll = act.scrollOf(col)

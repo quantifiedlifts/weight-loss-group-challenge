@@ -1,11 +1,11 @@
 #!/bin/bash
-# Weight Loss Group Challenge v1.0.2 (vc3) — native Kotlin/Views, manual
+# Weight Loss Group Challenge v1.0.3 (vc4) — native Kotlin/Views, manual
 # aapt2/kotlinc/d8/bundletool build (mirrors QE v1.0, no Gradle).
 # Framework-only: no androidx, no third-party libs — HttpURLConnection +
 # org.json talk to Supabase REST directly. d8 (not R8) for v1.0.
 # Outputs (AAB + universal APK, signed, WLC upload key):
-#   ~/workspace/your_files/weight-loss-group-challenge-v1.0.2.aab
-#   ~/workspace/your_files/weight-loss-group-challenge-v1.0.2.apk
+#   ~/workspace/your_files/weight-loss-group-challenge-v1.0.3.aab
+#   ~/workspace/your_files/weight-loss-group-challenge-v1.0.3.apk
 set -e
 set -o pipefail
 export JAVA_HOME=$HOME/workspace/.android-sdk-dl/jdk-17.0.21+9
@@ -13,7 +13,7 @@ export PATH=$JAVA_HOME/bin:$PATH
 mkdir -p $HOME/workspace/.tmp-build
 export TMPDIR=$HOME/workspace/.tmp-build
 N=${HOME}/workspace/quantified-fat-loss/android
-B=$N/build/wlc-v102
+B=$N/build/wlc-v103
 SDK=${HOME}/workspace/android-sdk
 BT=$SDK/build-tools/34.0.0
 OUT=${HOME}/workspace/your_files
@@ -45,8 +45,8 @@ java -jar ${HOME}/workspace/android-quantified-lifts/bundletool.jar build-bundle
 # sign with the WLC upload key (NEW key, never QL's or QE's)
 cat $N/keys/storepass.txt | $JAVA_HOME/bin/jarsigner -keystore $N/keys/upload.keystore -signedjar $B/app-release.aab $B/app-release-unsigned.aab upload 2>&1 | tee $B/sign.log
 ls -lh $B/app-release.aab
-cp $B/app-release.aab $OUT/weight-loss-group-challenge-v1.0.2.aab
-ls -lh $OUT/weight-loss-group-challenge-v1.0.2.aab
+cp $B/app-release.aab $OUT/weight-loss-group-challenge-v1.0.3.aab
+ls -lh $OUT/weight-loss-group-challenge-v1.0.3.aab
 # Universal APK (one APK for all devices, signed with the WLC key)
 # NOTE (2026-12-09): sign the APK with apksigner, NOT jarsigner. jarsigner
 # only adds v1 signatures, and targetSdk 36 requires v2+ — the v1-only APK
@@ -55,6 +55,6 @@ ls -lh $OUT/weight-loss-group-challenge-v1.0.2.aab
 java -jar ${HOME}/workspace/android-quantified-lifts/bundletool.jar build-apks --bundle=$B/app-release.aab --output=$B/app-release.apks --mode=universal
 unzip -o -q $B/app-release.apks universal.apk -d $B
 export PATH=$JAVA_HOME/bin:$PATH
-$BT/apksigner sign --ks $N/keys/upload.keystore --ks-key-alias upload --ks-pass file:$N/keys/storepass.txt --out $OUT/weight-loss-group-challenge-v1.0.2.apk $B/universal.apk 2>&1 | tee $B/sign-apk.log
-$BT/apksigner verify --verbose $OUT/weight-loss-group-challenge-v1.0.2.apk 2>&1 | tee -a $B/sign-apk.log
-ls -lh $OUT/weight-loss-group-challenge-v1.0.2.aab $OUT/weight-loss-group-challenge-v1.0.2.apk
+$BT/apksigner sign --ks $N/keys/upload.keystore --ks-key-alias upload --ks-pass file:$N/keys/storepass.txt --out $OUT/weight-loss-group-challenge-v1.0.3.apk $B/universal.apk 2>&1 | tee $B/sign-apk.log
+$BT/apksigner verify --verbose $OUT/weight-loss-group-challenge-v1.0.3.apk 2>&1 | tee -a $B/sign-apk.log
+ls -lh $OUT/weight-loss-group-challenge-v1.0.3.aab $OUT/weight-loss-group-challenge-v1.0.3.apk

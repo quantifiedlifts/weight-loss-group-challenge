@@ -33,7 +33,7 @@ export default function DemoGroup({ onBack, onCreateAccount }: Props) {
         </div>
         <h2 style={{ margin: '0 0 4px' }}>Your Group</h2>
         <p className="small muted" style={{ margin: 0 }}>
-          Week 6 of 13 · Next weigh-in in 2d 14h · 90 days · Ranked by % lost
+          Week 6 of 13 · Next weigh-in in 2d 14h · Ranked by % lost
         </p>
       </div>
 

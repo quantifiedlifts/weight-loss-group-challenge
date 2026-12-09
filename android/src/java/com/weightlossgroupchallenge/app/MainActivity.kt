@@ -45,6 +45,13 @@ class MainActivity : Activity() {
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.parseColor("#f6f8f5"))
         root.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // Edge-to-edge (targetSdk 36): the status bar overlays the top of
+        // the window, so pad the root below it — otherwise the header
+        // title runs into the phone clock.
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+            insets.consumeSystemWindowInsets()
+        }
 
         headerBar = LinearLayout(this)
         headerBar.orientation = LinearLayout.HORIZONTAL

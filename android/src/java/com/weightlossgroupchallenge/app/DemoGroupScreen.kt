@@ -46,7 +46,7 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
         val card = act.card()
         card.addView(act.noticeBox().also { it.showNotice("Demo group — example data, not real people. Nothing here is saved.") })
         card.addView(act.title("Your Group"))
-        card.addView(act.sub("Week 6 of 13 · Next weigh-in in 2d 14h · 90 days · Ranked by % lost"))
+        card.addView(act.sub("Week 6 of 13 · Next weigh-in in 2d 14h · Ranked by % lost"))
         col.addView(card)
 
         val content = act.column()

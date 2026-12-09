@@ -35,7 +35,9 @@ a {
 .app {
   max-width: 640px;
   margin: 0 auto;
-  padding: 16px 16px 48px;
+  /* In the installed (standalone) app the status bar overlays the page —
+     keep the header below the phone clock. In a browser the inset is 0. */
+  padding: max(16px, env(safe-area-inset-top, 0px)) 16px 48px;
   min-height: 100vh;
 }
 
@@ -506,7 +508,8 @@ textarea {
 
 .landing-nav {
   position: sticky;
-  top: 0;
+  /* Stay below the status bar when installed as an app. */
+  top: env(safe-area-inset-top, 0px);
   z-index: 10;
   display: flex;
   gap: 4px;

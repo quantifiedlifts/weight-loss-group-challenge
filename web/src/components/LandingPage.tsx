@@ -8,7 +8,7 @@ type Props = {
 }
 
 const INVITE_TEXT =
-  'Starting a 90-day Weight Loss Group Challenge — weekly weigh-ins, ranked by percent lost, winner takes the pot. Free to join. Jump in at weightlossgroupchallenge.com — first weigh-in Day 1.'
+  'Starting a Weight Loss Group Challenge — weekly weigh-ins, ranked by percent lost, winner takes the pot. Free to join. Jump in at weightlossgroupchallenge.com — first weigh-in Day 1.'
 
 /**
  * Public landing page (v2, from the group-challenge-sites playbook).
@@ -45,10 +45,11 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
       <div className="card hero">
         <h2>Lose weight together. Winner takes the pot.</h2>
         <p>
-          Grab your friends, set a buy-in, and compete for 90 days. Everyone
-          weighs in weekly, the leaderboard ranks by percentage of body weight
-          lost, and the person with the biggest percent loss at Day 90 takes
-          the pot. No house cut. No subscription.
+          Grab your friends, set a buy-in, and compete. Everyone weighs in
+          weekly, the leaderboard ranks by percentage of body weight lost, and
+          the person with the biggest percent loss at the end takes the pot.
+          Pick your length — 90 days is the usual. No house cut. No
+          subscription.
         </p>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 16 }}>
           <button className="btn" type="button" onClick={onCreateAccount} style={{ flex: 1, minWidth: 160 }}>
@@ -103,22 +104,22 @@ export default function LandingPage({ onSignIn, onCreateAccount, onExploreDemo }
         <h2>How it works</h2>
         <ol className="steps">
           <li>
-            <strong>1. Create &amp; invite</strong>
+            <strong>Create &amp; invite</strong>
             <br />
-            Set your rules — 90 days by default — and send the invite link to
-            your friends.
+            Set your rules — any length you want, 90 days is the usual — and
+            send the invite link to your friends.
           </li>
           <li>
-            <strong>2. Weigh in weekly</strong>
+            <strong>Weigh in weekly</strong>
             <br />
             Step on the scale once a week and post your scale photo in the
             group chat as proof.
           </li>
           <li>
-            <strong>3. Climb &amp; win</strong>
+            <strong>Climb &amp; win</strong>
             <br />
-            Day 90, the highest % lost takes the pot. The app never holds the
-            money and takes zero cut.
+            On the last day, the highest % lost takes the pot. The app never
+            holds the money and takes zero cut.
           </li>
         </ol>
       </div>

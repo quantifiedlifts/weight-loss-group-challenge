@@ -1,0 +1,198 @@
+package com.weightlossgroupchallenge.app
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** A screen in the app. view() builds the root view once; onShow() reloads data each time it appears. */
+interface Screen {
+    fun view(): View
+    fun onShow()
+}
+
+/**
+ * Single-activity host. Screens push/pop on a stack; the header shows
+ * Profile / Sign out while signed in. Deep links to /join/<token> open
+ * the invite screen.
+ */
+class MainActivity : Activity() {
+    lateinit var supa: Supa
+    lateinit var api: Api
+    var profile: Profile? = null
+    var pendingJoinToken: String? = null
+
+    private lateinit var container: FrameLayout
+    private lateinit var headerProfile: TextView
+    private lateinit var headerSignOut: TextView
+    private lateinit var headerBar: LinearLayout
+    private val stack = ArrayDeque<Screen>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        supa = Supa(this)
+        api = Api(supa)
+
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.setBackgroundColor(Color.parseColor("#f6f8f5"))
+        root.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+
+        headerBar = LinearLayout(this)
+        headerBar.orientation = LinearLayout.HORIZONTAL
+        headerBar.gravity = Gravity.CENTER_VERTICAL
+        headerBar.setBackgroundColor(Color.WHITE)
+        val hp = dp(12)
+        headerBar.setPadding(hp, dp(10), hp, dp(10))
+        headerBar.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        val title = TextView(this)
+        title.text = "Weight Loss Group Challenge"
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        title.setTextColor(Color.parseColor("#178a4c"))
+        val tlp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        title.layoutParams = tlp
+        headerBar.addView(title)
+
+        headerProfile = TextView(this)
+        headerProfile.text = "Profile"
+        headerProfile.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        headerProfile.setTextColor(Color.parseColor("#178a4c"))
+        headerProfile.setTypeface(null, android.graphics.Typeface.BOLD)
+        headerProfile.setPadding(dp(8), dp(4), dp(8), dp(4))
+        headerProfile.setOnClickListener { push(ProfileScreen(this)) }
+        headerBar.addView(headerProfile)
+
+        headerSignOut = TextView(this)
+        headerSignOut.text = "Sign out"
+        headerSignOut.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        headerSignOut.setTextColor(Color.parseColor("#178a4c"))
+        headerSignOut.setPadding(dp(8), dp(4), dp(4), dp(4))
+        headerSignOut.setOnClickListener {
+            confirm("Sign out?", "You will need to sign in again to see your groups.") {
+                bg {
+                    supa.signOut()
+                    profile = null
+                    ui { replaceAll(AuthScreen(this)) }
+                }
+            }
+        }
+        headerBar.addView(headerSignOut)
+
+        root.addView(headerBar)
+
+        container = FrameLayout(this)
+        container.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        root.addView(container)
+
+        setContentView(root)
+
+        handleIntent(intent)
+        bootstrap()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+        // If we are already signed in and a join link arrived, open it now.
+        val token = pendingJoinToken
+        if (token != null && supa.signedIn) {
+            pendingJoinToken = null
+            push(JoinScreen(this, token))
+        }
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val data: Uri? = intent?.data
+        if (data != null && data.pathSegments.size >= 2 && data.pathSegments[0] == "join") {
+            pendingJoinToken = data.pathSegments[1]
+        }
+    }
+
+    private fun bootstrap() {
+        if (!supa.signedIn) {
+            val token = pendingJoinToken
+            pendingJoinToken = null
+            if (token != null) replaceAll(JoinScreen(this, token))
+            else replaceAll(AuthScreen(this))
+            return
+        }
+        // Try to refresh the session, then load the profile.
+        bg {
+            val ok = supa.ensureAuth()
+            ui {
+                if (!ok) {
+                    replaceAll(AuthScreen(this))
+                    return@ui
+                }
+                loadProfileThen {
+                    val token = pendingJoinToken
+                    pendingJoinToken = null
+                    if (token != null) replaceAll(JoinScreen(this, token))
+                    else replaceAll(GroupsScreen(this))
+                }
+            }
+        }
+    }
+
+    fun loadProfileThen(done: () -> Unit) {
+        bg {
+            when (val r = api.getProfile()) {
+                is Res.Ok -> {
+                    profile = r.v
+                    ui { done() }
+                }
+                is Res.Err -> ui {
+                    toast("Could not load your profile: ${r.msg}")
+                    done()
+                }
+            }
+        }
+    }
+
+    fun setHeaderSignedIn(signedIn: Boolean) {
+        headerBar.visibility = View.VISIBLE
+        headerProfile.visibility = if (signedIn) View.VISIBLE else View.GONE
+        headerSignOut.visibility = if (signedIn) View.VISIBLE else View.GONE
+    }
+
+    fun push(s: Screen) {
+        stack.addLast(s)
+        render()
+    }
+
+    fun pop() {
+        if (stack.size > 1) {
+            stack.removeLast()
+            render()
+        }
+    }
+
+    fun replaceAll(s: Screen) {
+        stack.clear()
+        stack.addLast(s)
+        render()
+    }
+
+    private fun render() {
+        val s = stack.last()
+        setHeaderSignedIn(supa.signedIn)
+        container.removeAllViews()
+        container.addView(s.view())
+        s.onShow()
+    }
+
+    override fun onBackPressed() {
+        if (stack.size > 1) pop() else super.onBackPressed()
+    }
+}

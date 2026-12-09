@@ -1,0 +1,171 @@
+package com.weightlossgroupchallenge.app
+
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/** Date helpers — mirror web/src/lib/dates.ts exactly. All dates are YYYY-MM-DD. */
+
+fun toISODate(d: LocalDate): String = d.format(DateTimeFormatter.ISO_LOCAL_DATE)
+
+fun parseISODate(s: String): LocalDate = LocalDate.parse(s, DateTimeFormatter.ISO_LOCAL_DATE)
+
+fun addDays(iso: String, days: Long): String = toISODate(parseISODate(iso).plusDays(days))
+
+fun todayISO(): String = toISODate(LocalDate.now())
+
+fun nextJan1(): String {
+    val now = LocalDate.now()
+    val year = if (now.monthValue == 1 && now.dayOfMonth == 1) now.year else now.year + 1
+    return "$year-01-01"
+}
+
+fun formatDate(iso: String): String {
+    return try {
+        val d = parseISODate(iso)
+        val months = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        "${months[d.monthValue - 1]} ${d.dayOfMonth}, ${d.year}"
+    } catch (e: Exception) {
+        iso
+    }
+}
+
+fun cadenceDays(cadence: String): Long = when (cadence) {
+    "daily" -> 1
+    "weekly" -> 7
+    "biweekly" -> 14
+    "monthly" -> 30
+    else -> 7
+}
+
+fun nextWeighInDue(startDate: String, endDate: String, cadence: String): String {
+    val step = cadenceDays(cadence)
+    val today = todayISO()
+    if (today < startDate) return addDays(startDate, step - 1)
+    if (today > endDate) return endDate
+    var periodStart = startDate
+    while (addDays(periodStart, step) <= today) periodStart = addDays(periodStart, step)
+    val due = addDays(periodStart, step - 1)
+    return if (due > endDate) endDate else due
+}
+
+fun currentPeriodStart(startDate: String, cadence: String): String {
+    val step = cadenceDays(cadence)
+    val today = todayISO()
+    if (today <= startDate) return startDate
+    var periodStart = startDate
+    while (addDays(periodStart, step) <= today) periodStart = addDays(periodStart, step)
+    return periodStart
+}
+
+fun periodNumber(startDate: String, cadence: String): Long {
+    val step = cadenceDays(cadence)
+    val today = todayISO()
+    if (today <= startDate) return 1
+    val diffDays = ChronoUnit.DAYS.between(parseISODate(startDate), parseISODate(today))
+    return diffDays / step + 1
+}
+
+fun periodLabel(startDate: String, cadence: String): String {
+    val n = periodNumber(startDate, cadence)
+    return when (cadence) {
+        "daily" -> "Day $n"
+        "weekly" -> "Week $n"
+        "monthly" -> "Month $n"
+        else -> "Period $n"
+    }
+}
+
+fun cadenceLabel(cadence: String): String = when (cadence) {
+    "daily" -> "Daily"
+    "weekly" -> "Weekly"
+    "biweekly" -> "Bi-weekly"
+    "monthly" -> "Monthly"
+    else -> cadence
+}
+
+fun rankingLabel(metric: String): String = if (metric == "lbs") "lbs lost" else "% lost"
+
+fun activityLabel(a: String): String = when (a) {
+    "gym" -> "At the gym"
+    "walk" -> "Out for a walk"
+    "run" -> "Out for a run"
+    else -> a
+}
+
+fun activityEmoji(a: String): String = when (a) {
+    "gym" -> "🏋️"
+    "walk" -> "🚶"
+    "run" -> "🏃"
+    else -> "•"
+}
+
+/** Unit conversion + elapsed-time formatting — mirror web/src/lib/units.ts. */
+
+const val LB_PER_KG = 2.20462
+const val KG_PER_LB = 0.45359237
+
+fun kgToDisplay(kg: Double, unitPref: String): Double =
+    if (unitPref == "kg") kg else kg * LB_PER_KG
+
+fun displayToKg(value: Double, unitPref: String): Double =
+    if (unitPref == "kg") value else value * KG_PER_LB
+
+fun formatWeight(kg: Double, unitPref: String): String =
+    String.format(Locale.US, "%.1f %s", kgToDisplay(kg, unitPref), unitPref)
+
+fun formatMoney(cents: Int): String = String.format(Locale.US, "$%.2f", cents / 100.0)
+
+fun formatElapsed(startIso: String, nowMs: Long = System.currentTimeMillis()): String {
+    val secs = maxOf(0L, (nowMs - parseInstantMs(startIso)) / 1000)
+    val h = secs / 3600
+    val m = (secs % 3600) / 60
+    val s = secs % 60
+    return if (h > 0) String.format(Locale.US, "%dh %02dm %02ds", h, m, s)
+    else String.format(Locale.US, "%dm %02ds", m, s)
+}
+
+fun formatElapsedShort(startIso: String, nowMs: Long = System.currentTimeMillis()): String {
+    val secs = maxOf(0L, (nowMs - parseInstantMs(startIso)) / 1000)
+    val h = secs / 3600
+    val m = (secs % 3600) / 60
+    return when {
+        h > 0 -> "${h}h ${m}m"
+        m > 0 -> "${m}m"
+        else -> "${secs}s"
+    }
+}
+
+fun timeAgo(iso: String): String {
+    val diffMs = System.currentTimeMillis() - parseInstantMs(iso)
+    if (diffMs < 0) return "just now"
+    val mins = diffMs / 60000
+    if (mins < 1) return "just now"
+    if (mins < 60) return "${mins}m ago"
+    val hours = mins / 60
+    if (hours < 24) return "${hours}h ago"
+    val days = hours / 24
+    if (days < 7) return "${days}d ago"
+    return formatDate(iso.substring(0, 10))
+}
+
+const val LIVE_CHECK_IN_MS = 4L * 60 * 60 * 1000
+
+fun isLiveCheckIn(checkedInAt: String?): Boolean {
+    if (checkedInAt == null) return false
+    return System.currentTimeMillis() - parseInstantMs(checkedInAt) <= LIVE_CHECK_IN_MS
+}
+
+/** Parse an ISO-8601 timestamp (with Z or offset) to epoch millis. */
+fun parseInstantMs(iso: String): Long {
+    return try {
+        java.time.Instant.parse(iso).toEpochMilli()
+    } catch (e: Exception) {
+        try {
+            java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()
+        } catch (e2: Exception) {
+            0L
+        }
+    }
+}

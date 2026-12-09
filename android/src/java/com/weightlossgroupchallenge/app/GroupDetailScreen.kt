@@ -1,0 +1,907 @@
+package com.weightlossgroupchallenge.app
+
+import android.graphics.Color
+import android.text.InputType
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * Group detail — tabbed shell (plan §8). Tabs: Home, Weigh In, Feed,
+ * Measure, Pot, Members, Settings (admin only). Each tab fetches its own
+ * data on open, so switching tabs always shows fresh data.
+ */
+class GroupDetailScreen(private val act: MainActivity, private val groupId: String) : Screen {
+    private var root: View? = null
+    private lateinit var col: LinearLayout
+    private lateinit var tabRow: LinearLayout
+    private lateinit var contentCol: LinearLayout
+    private lateinit var loading: TextView
+    private lateinit var err: TextView
+
+    private var group: Group? = null
+    private var members: List<Member> = emptyList()
+    private var tab = "home"
+
+    private val tabs = listOf(
+        "home" to "Home",
+        "weighin" to "Weigh In",
+        "feed" to "Feed",
+        "measure" to "Measure",
+        "pot" to "Pot",
+        "members" to "Members",
+        "settings" to "Settings"
+    )
+
+    override fun view(): View {
+        if (root != null) return root!!
+        col = act.column()
+        loading = act.sub("Loading group…")
+        col.addView(loading)
+        err = act.errorBox()
+        col.addView(err)
+        tabRow = act.row()
+        col.addView(tabRow)
+        contentCol = LinearLayout(act)
+        contentCol.orientation = LinearLayout.VERTICAL
+        col.addView(contentCol)
+        val scroll = act.scrollOf(col)
+        root = scroll
+        return scroll
+    }
+
+    override fun onShow() = load()
+
+    private fun isAdmin(): Boolean = group?.adminId == act.supa.userId
+
+    private fun load() {
+        if (!::col.isInitialized) return
+        loading.visibility = View.VISIBLE
+        err.hideBox()
+        bg {
+            val gRes = act.api.getGroup(groupId)
+            if (gRes is Res.Err) {
+                ui { loading.visibility = View.GONE; err.showError(gRes.msg) }
+                return@bg
+            }
+            val g = (gRes as Res.Ok).v
+            val mRes = act.api.listMembers(groupId)
+            val m = if (mRes is Res.Ok) mRes.v else emptyList()
+            ui {
+                loading.visibility = View.GONE
+                group = g
+                members = m
+                renderHeader()
+                renderTabs()
+                renderTab()
+            }
+        }
+    }
+
+    private fun renderHeader() {
+        val g = group ?: return
+        // Remove previous header (everything before tabRow is header/loading).
+        // Simplest: rebuild the whole column header area by clearing col and re-adding.
+        col.removeAllViews()
+        col.addView(err)
+        val back = act.linkBtn("← My Groups") { act.pop() }
+        col.addView(back)
+        col.addView(act.title(g.name, 22f))
+        val badges = act.row()
+        badges.addView(act.badge(g.status))
+        if (isAdmin()) badges.addView(act.badge("You are the admin", true))
+        if (g.winnerId != null) badges.addView(act.badge("Finished", true))
+        col.addView(badges)
+        val meta = act.sub(
+            "${formatDate(g.startDate)} – ${formatDate(g.endDate)} · ${cadenceLabel(g.cadence)} · Ranked by ${rankingLabel(g.rankingMetric)} · Buy-in ${formatMoney(g.buyInCents)}"
+        )
+        col.addView(meta)
+        if (g.groupChatLink.isNotBlank()) {
+            col.addView(act.linkBtn("Open group chat") { act.openUrl(g.groupChatLink) })
+        }
+        tabRow = act.row()
+        col.addView(tabRow)
+        contentCol = LinearLayout(act)
+        contentCol.orientation = LinearLayout.VERTICAL
+        col.addView(contentCol)
+        renderTabs()
+    }
+
+    private fun renderTabs() {
+        tabRow.removeAllViews()
+        val g = group ?: return
+        val visible = tabs.filter { it.first != "settings" || isAdmin() }
+        for ((id, label) in visible) {
+            val b = Button(act)
+            b.text = label
+            b.isAllCaps = false
+            b.setTextSize(14f)
+            val bgd = android.graphics.drawable.GradientDrawable()
+            if (id == tab) {
+                bgd.setColor(Color.parseColor("#178a4c"))
+                b.setTextColor(Color.WHITE)
+            } else {
+                bgd.setColor(Color.WHITE)
+                b.setTextColor(Color.parseColor("#1a2b22"))
+            }
+            bgd.setStroke(act.dp(1), Color.parseColor("#178a4c"))
+            bgd.cornerRadius = act.dp(8).toFloat()
+            b.background = bgd
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.setMargins(0, 0, act.dp(6), act.dp(8))
+            b.layoutParams = lp
+            b.setOnClickListener { tab = id; renderTabs(); renderTab() }
+            tabRow.addView(b)
+        }
+    }
+
+    private fun renderTab() {
+        contentCol.removeAllViews()
+        val g = group ?: return
+        when (tab) {
+            "home" -> renderHome(g)
+            "weighin" -> renderWeighIn(g)
+            "feed" -> renderFeed(g)
+            "measure" -> renderMeasure(g)
+            "pot" -> renderPot(g)
+            "members" -> renderMembers(g)
+            "settings" -> if (isAdmin()) renderSettings(g)
+        }
+    }
+
+    // ---- shared leaderboard helpers ----
+
+    private fun formatLost(entry: LeaderboardEntry, metric: String, unitPref: String): String {
+        if (metric == "percent") {
+            if (entry.percentLost == null) return "—"
+            val sign = if (entry.percentLost > 0) "−" else if (entry.percentLost < 0) "+" else ""
+            return "$sign${String.format("%.1f", kotlin.math.abs(entry.percentLost))}%"
+        }
+        if (entry.lostKg == null) return "—"
+        val lostDisplay = entry.lostKg * (if (unitPref == "kg") 1.0 else LB_PER_KG)
+        val sign = if (lostDisplay > 0) "−" else if (lostDisplay < 0) "+" else ""
+        return "$sign${String.format("%.1f", kotlin.math.abs(lostDisplay))} $unitPref"
+    }
+
+    private fun statusBadges(status: MemberStatus?): LinearLayout? {
+        if (status == null) return null
+        val badges = ArrayList<String>()
+        if (status.lastCheckInActivity != null && isLiveCheckIn(status.lastCheckInAt)) {
+            badges.add("${activityEmoji(status.lastCheckInActivity)} ${activityLabel(status.lastCheckInActivity)} · ${timeAgo(status.lastCheckInAt!!)}")
+        }
+        if (status.fastingSince != null) {
+            badges.add("⏱️ Fasting ${formatElapsedShort(status.fastingSince)}")
+        }
+        if (badges.isEmpty()) return null
+        val row = act.row()
+        for (b in badges) row.addView(act.badge(b, true))
+        return row
+    }
+
+    private fun leaderboardRows(
+        parent: LinearLayout, g: Group, entries: List<LeaderboardEntry>,
+        statusByUser: Map<String, MemberStatus>, weighedIn: Set<String>, unitPref: String
+    ) {
+        val metric = g.rankingMetric
+        val sorted = entries.sortedWith(compareBy<LeaderboardEntry> {
+            val v = if (metric == "percent") it.percentLost else it.lostKg
+            if (v == null) 1 else 0
+        }.thenByDescending {
+            if (metric == "percent") it.percentLost else it.lostKg
+        })
+        if (sorted.isEmpty()) {
+            parent.addView(act.sub("No members yet."))
+            return
+        }
+        for (entry in sorted) {
+            val hasWeighIn = entry.percentLost != null || entry.lostKg != null
+            val rank = if (hasWeighIn) (if (metric == "percent") entry.rankPercent else entry.rankLbs) else null
+            val missed = hasWeighIn && !weighedIn.contains(entry.userId) && g.status != "finished"
+            val row = act.row()
+            val rankTv = act.body(if (rank != null) "$rank" else "—", 18f, true)
+            rankTv.layoutParams = LinearLayout.LayoutParams(act.dp(36), LinearLayout.LayoutParams.WRAP_CONTENT)
+            row.addView(rankTv)
+            val main = LinearLayout(act)
+            main.orientation = LinearLayout.VERTICAL
+            main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            val nameLine = act.body(
+                entry.displayName + (if (entry.userId == act.supa.userId) " (you)" else ""), 16f, true
+            )
+            main.addView(nameLine)
+            val sub1 = StringBuilder(formatLost(entry, metric, unitPref))
+            if (entry.latestWeightKg != null) sub1.append(" · now ${formatWeight(entry.latestWeightKg, unitPref)}")
+            if (entry.goalPercent != null) {
+                sub1.append(" · goal −${String.format("%.1f", entry.goalPercent)}%")
+                if (entry.progressToGoal != null && entry.percentLost != null) {
+                    sub1.append(" · ${Math.round(entry.progressToGoal * 100)}% there")
+                }
+            }
+            main.addView(act.sub(sub1.toString(), 14f))
+            val sub2 = StringBuilder(
+                if (entry.latestRecordedAt != null) "Last weigh-in ${formatDate(entry.latestRecordedAt.substring(0, 10))}"
+                else "No weigh-in yet"
+            )
+            if (missed) sub2.append(" · missed this period")
+            main.addView(act.sub(sub2.toString(), 13f))
+            statusBadges(statusByUser[entry.userId])?.let { main.addView(it) }
+            row.addView(main)
+            if (g.winnerId == entry.userId) row.addView(act.badge("Winner", true))
+            parent.addView(row)
+            parent.addView(act.vspace(8))
+        }
+    }
+
+    // ---- Home tab ----
+
+    private fun renderHome(g: Group) {
+        val unitPref = act.profile?.unitPref ?: "lbs"
+        val periodStart = currentPeriodStart(g.startDate, g.cadence)
+        val due = nextWeighInDue(g.startDate, g.endDate, g.cadence)
+        val loadingTv = act.sub("Loading leaderboard…")
+        contentCol.addView(loadingTv)
+        bg {
+            val entriesRes = act.api.leaderboard(g.id)
+            if (entriesRes is Res.Err) {
+                ui { contentCol.removeAllViews(); val e = act.errorBox(); e.showError(entriesRes.msg); contentCol.addView(e) }
+                return@bg
+            }
+            val entries = (entriesRes as Res.Ok).v
+            val statusRes = act.api.memberStatus(g.id)
+            val statusByUser = if (statusRes is Res.Ok) statusRes.v.associateBy { it.userId } else emptyMap()
+            val weighedRes = act.api.weighedInUserIds(g.id, periodStart)
+            val weighedIn = if (weighedRes is Res.Ok) weighedRes.v else emptySet()
+            val potRes = act.api.potPayments(g.id)
+            val paidCount = if (potRes is Res.Ok) potRes.v.count { it.status == "paid" && entries.any { e -> e.userId == it.userId } } else 0
+            ui {
+                contentCol.removeAllViews()
+                val iWeighedIn = weighedIn.contains(act.supa.userId)
+                val banner = act.noticeBox()
+                banner.text = "${periodLabel(g.startDate, g.cadence)} · next weigh-in due ${formatDate(due)}" +
+                    if (iWeighedIn) " — you weighed in this period ✓" else " — you haven’t weighed in yet this period"
+                banner.visibility = View.VISIBLE
+                if (!iWeighedIn) {
+                    banner.setBackgroundColor(Color.parseColor("#fff4d6"))
+                    banner.setTextColor(Color.parseColor("#6b4e00"))
+                }
+                contentCol.addView(banner)
+
+                val myEntry = entries.find { it.userId == act.supa.userId }
+                val myRank = myEntry?.let { if (g.rankingMetric == "percent") it.rankPercent else it.rankLbs }
+                if (myEntry != null && myRank != null && (myEntry.percentLost != null || myEntry.lostKg != null)) {
+                    val rankCard = act.card()
+                    rankCard.addView(act.title("Your rank", 17f))
+                    val line = StringBuilder("#$myRank of ${entries.size}")
+                    if (g.rankingMetric == "percent" && myEntry.percentLost != null) {
+                        line.append(" · −${String.format("%.1f", myEntry.percentLost)}% lost")
+                    }
+                    if (g.rankingMetric == "lbs" && myEntry.lostKg != null) {
+                        line.append(" · −${String.format("%.1f", myEntry.lostKg * (if (unitPref == "kg") 1.0 else LB_PER_KG))} $unitPref lost")
+                    }
+                    if (myEntry.goalPercent != null && myEntry.progressToGoal != null) {
+                        line.append(" · ${Math.round(myEntry.progressToGoal * 100)}% of your −${String.format("%.1f", myEntry.goalPercent)}% goal")
+                    }
+                    rankCard.addView(act.body(line.toString()))
+                    contentCol.addView(rankCard)
+                }
+
+                val lbCard = act.card()
+                lbCard.addView(act.title("Leaderboard", 17f))
+                leaderboardRows(lbCard, g, entries, statusByUser, weighedIn, unitPref)
+                contentCol.addView(lbCard)
+
+                val potCard = act.card()
+                potCard.addView(act.title("Pot", 17f))
+                potCard.addView(act.body("${formatMoney(g.buyInCents * paidCount)} in the pot · $paidCount of ${entries.size} paid", 16f, true))
+                potCard.addView(act.sub("The app only tracks who paid — money moves to the admin's account outside the app."))
+                contentCol.addView(potCard)
+
+                val checkCard = act.card()
+                checkCard.addView(act.title("Check in", 17f))
+                renderCheckInButtons(checkCard, g)
+                contentCol.addView(checkCard)
+            }
+        }
+    }
+
+    private fun renderCheckInButtons(parent: LinearLayout, g: Group) {
+        val err = act.errorBox()
+        val notice = act.noticeBox()
+        parent.addView(err)
+        parent.addView(notice)
+        val gymNameLabel = act.label("Gym name (optional)")
+        val gymNameInput = act.input("e.g. Planet Fitness Maple Ridge")
+        gymNameLabel.visibility = View.GONE
+        gymNameInput.visibility = View.GONE
+        parent.addView(gymNameLabel)
+        parent.addView(gymNameInput)
+        var gymArmed = false
+        val gymBtn = act.primaryBtn("🏋️ At the gym") {}
+        val walkBtn = act.primaryBtn("🚶 Out for a walk") {}
+        val runBtn = act.primaryBtn("🏃 Out for a run") {}
+        parent.addView(gymBtn)
+        parent.addView(walkBtn)
+        parent.addView(runBtn)
+        val gymConfirm = act.primaryBtn("Check in at the gym") {}
+        gymConfirm.visibility = View.GONE
+        parent.addView(gymConfirm)
+
+        fun doCheckIn(activity: String, gymName: String?) {
+            err.hideBox()
+            notice.hideBox()
+            bg {
+                when (val r = act.api.insertCheckIn(g.id, activity, gymName)) {
+                    is Res.Ok -> ui {
+                        notice.showNotice("Checked in — ${activityLabel(activity).lowercase()}.")
+                        gymArmed = false
+                        gymNameLabel.visibility = View.GONE
+                        gymNameInput.visibility = View.GONE
+                        gymConfirm.visibility = View.GONE
+                        renderTab()
+                    }
+                    is Res.Err -> ui { err.showError(r.msg) }
+                }
+            }
+        }
+        gymBtn.setOnClickListener {
+            if (!gymArmed) {
+                gymArmed = true
+                gymNameLabel.visibility = View.VISIBLE
+                gymNameInput.visibility = View.VISIBLE
+                gymConfirm.visibility = View.VISIBLE
+            } else {
+                doCheckIn("gym", gymNameInput.text.toString().trim().ifBlank { null })
+            }
+        }
+        gymConfirm.setOnClickListener { doCheckIn("gym", gymNameInput.text.toString().trim().ifBlank { null }) }
+        walkBtn.setOnClickListener { doCheckIn("walk", null) }
+        runBtn.setOnClickListener { doCheckIn("run", null) }
+    }
+
+    // ---- Weigh In tab ----
+
+    private fun renderWeighIn(g: Group) {
+        val unitPref = act.profile?.unitPref ?: "lbs"
+        val periodStart = currentPeriodStart(g.startDate, g.cadence)
+        val due = nextWeighInDue(g.startDate, g.endDate, g.cadence)
+        val loadingTv = act.sub("Loading weigh-in…")
+        contentCol.addView(loadingTv)
+        bg {
+            val mineRes = act.api.myWeighInThisPeriod(g.id, periodStart)
+            val lastRes = act.api.lastWeighIn(g.id)
+            ui {
+                contentCol.removeAllViews()
+                val card = act.card()
+                card.addView(act.title("Weigh in", 17f))
+                card.addView(act.sub("${periodLabel(g.startDate, g.cadence)} · due by ${formatDate(due)}"))
+                if (lastRes is Res.Ok && lastRes.v != null) {
+                    card.addView(act.sub("Last weight: ${formatWeight(lastRes.v.weightKg, unitPref)} (${formatDate(lastRes.v.recordedAt.substring(0, 10))})"))
+                }
+                val err = act.errorBox()
+                card.addView(err)
+                val submitted = if (mineRes is Res.Ok) mineRes.v else null
+                if (submitted != null) {
+                    val notice = act.noticeBox()
+                    notice.text = "Weighed in for this period: ${formatWeight(submitted.weightKg, unitPref)}. You can weigh in again next period."
+                    notice.visibility = View.VISIBLE
+                    card.addView(notice)
+                    card.addView(act.title("Post your proof", 16f))
+                    card.addView(act.sub("Post a photo of the scale — or a video of you stepping on it — in the group chat so everyone can see it."))
+                    if (g.groupChatLink.isNotBlank()) {
+                        card.addView(act.primaryBtn("Open group chat to post proof") { act.openUrl(g.groupChatLink) })
+                    } else {
+                        card.addView(act.sub("No group chat link set yet — ask the admin to add one in Group Settings."))
+                    }
+                } else {
+                    card.addView(act.label("Your weight ($unitPref)"))
+                    val weightInput = act.input(if (lastRes is Res.Ok && lastRes.v != null) formatWeight(lastRes.v.weightKg, unitPref) else if (unitPref == "lbs") "e.g. 210" else "e.g. 95", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+                    card.addView(weightInput)
+                    val submit = act.primaryBtn("Submit weigh-in") {}
+                    card.addView(submit)
+                    card.addView(act.sub("One weigh-in per period. After submitting, post your scale photo in the group chat as proof."))
+                    submit.setOnClickListener {
+                        val v = weightInput.text.toString().toDoubleOrNull()
+                        if (v == null || v <= 0) {
+                            err.showError("Enter a weight above zero.")
+                            return@setOnClickListener
+                        }
+                        err.hideBox()
+                        submit.isEnabled = false
+                        bg {
+                            when (val r = act.api.submitWeighIn(g.id, periodStart, displayToKg(v, unitPref))) {
+                                is Res.Ok -> ui { renderTab() }
+                                is Res.Err -> ui {
+                                    submit.isEnabled = true
+                                    // Unique-violation = already weighed in (e.g. from another device).
+                                    if (r.msg.contains("duplicate") || r.msg.contains("23505")) renderTab()
+                                    else err.showError(r.msg)
+                                }
+                            }
+                        }
+                    }
+                }
+                contentCol.addView(card)
+            }
+        }
+    }
+
+    // ---- Feed tab ----
+
+    private data class FeedItem(
+        val kind: String, val id: String, val at: String, val name: String,
+        val weightKg: Double? = null, val activity: String? = null,
+        val gymName: String? = null, val checkInId: String? = null
+    )
+
+    private fun renderFeed(g: Group) {
+        val unitPref = act.profile?.unitPref ?: "lbs"
+        val loadingTv = act.sub("Loading feed…")
+        contentCol.addView(loadingTv)
+        bg {
+            val merged = ArrayList<FeedItem>()
+            var feedErr: String? = null
+            when (val r = act.api.weighInsFeed(g.id)) {
+                is Res.Ok -> for (w in r.v) merged.add(FeedItem("weigh-in", "w-${w.id}", w.recordedAt, w.displayName ?: "Member", weightKg = w.weightKg))
+                is Res.Err -> feedErr = r.msg
+            }
+            when (val r = act.api.checkInsFeed(g.id)) {
+                is Res.Ok -> for (c in r.v) merged.add(FeedItem("check-in", "c-${c.id}", c.checkedInAt, c.displayName, activity = c.activity, gymName = c.gymName, checkInId = c.id))
+                is Res.Err -> if (feedErr == null) feedErr = r.msg
+            }
+            val membersRes = act.api.listMembers(g.id)
+            val memberIds = if (membersRes is Res.Ok) membersRes.v.map { it.userId } else emptyList()
+            when (val r = act.api.fastsFor(memberIds)) {
+                is Res.Ok -> for (f in r.v) {
+                    merged.add(FeedItem("fast-start", "fs-${f.id}", f.startedAt, f.displayName))
+                    if (f.endedAt != null) merged.add(FeedItem("fast-end", "fe-${f.id}", f.endedAt, f.displayName))
+                }
+                is Res.Err -> {}
+            }
+            if (membersRes is Res.Ok) {
+                for (m in membersRes.v) merged.add(FeedItem("joined", "j-${m.userId}", m.joinedAt, m.displayName))
+            }
+            merged.sortByDescending { it.at }
+            val top = merged.take(30)
+            val checkInIds = top.filter { it.kind == "check-in" }.mapNotNull { it.checkInId }
+            val propsRes = act.api.propsFor(checkInIds)
+            val counts = HashMap<String, Int>()
+            val mine = HashSet<String>()
+            if (propsRes is Res.Ok) {
+                for (p in propsRes.v) {
+                    counts[p.checkInId] = (counts[p.checkInId] ?: 0) + 1
+                    if (p.userId == act.supa.userId) mine.add(p.checkInId)
+                }
+            }
+            ui {
+                contentCol.removeAllViews()
+                if (feedErr != null) {
+                    val e = act.errorBox(); e.showError(feedErr!!); contentCol.addView(e)
+                    return@ui
+                }
+                val card = act.card()
+                card.addView(act.title("Activity", 17f))
+                if (top.isEmpty()) {
+                    card.addView(act.sub("Nothing yet — be the first to check in or weigh in."))
+                }
+                for (item in top) {
+                    val row = act.row()
+                    val main = LinearLayout(act)
+                    main.orientation = LinearLayout.VERTICAL
+                    main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    val text = when (item.kind) {
+                        "weigh-in" -> "⚖️ ${item.name} weighed in — ${formatWeight(item.weightKg ?: 0.0, unitPref)}"
+                        "check-in" -> "${activityEmoji(item.activity ?: "")} ${item.name} ${activityLabel(item.activity ?: "").lowercase()}${if (!item.gymName.isNullOrBlank()) " at ${item.gymName}" else ""}"
+                        "fast-start" -> "⏱️ ${item.name} started a fast"
+                        "fast-end" -> "⏱️ ${item.name} ended a fast"
+                        "joined" -> "👋 ${item.name} joined the group"
+                        else -> item.name
+                    }
+                    main.addView(act.body(text, 15f))
+                    main.addView(act.sub(timeAgo(item.at), 13f))
+                    row.addView(main)
+                    if (item.kind == "check-in" && item.checkInId != null) {
+                        val cid = item.checkInId
+                        val propBtn = act.secondaryBtn("💪 ${counts[cid] ?: 0}") {}
+                        propBtn.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        propBtn.setOnClickListener {
+                            propBtn.isEnabled = false
+                            bg {
+                                if (mine.contains(cid)) {
+                                    when (act.api.removeProp(cid)) {
+                                        is Res.Ok -> { mine.remove(cid); counts[cid] = maxOf(0, (counts[cid] ?: 1) - 1) }
+                                        is Res.Err -> {}
+                                    }
+                                } else {
+                                    when (act.api.giveProp(cid)) {
+                                        is Res.Ok -> { mine.add(cid); counts[cid] = (counts[cid] ?: 0) + 1 }
+                                        is Res.Err -> {}
+                                    }
+                                }
+                                ui { propBtn.text = "💪 ${counts[cid] ?: 0}"; propBtn.isEnabled = true }
+                            }
+                        }
+                        row.addView(propBtn)
+                    }
+                    card.addView(row)
+                    card.addView(act.vspace(8))
+                }
+                contentCol.addView(card)
+            }
+        }
+    }
+
+    // ---- Measure tab ----
+
+    private fun renderMeasure(g: Group) {
+        val fields = listOf(
+            "waist_cm" to "Waist (cm)", "chest_cm" to "Chest (cm)", "hips_cm" to "Hips (cm)",
+            "arm_cm" to "Arm (cm)", "thigh_cm" to "Thigh (cm)", "neck_cm" to "Neck (cm)"
+        )
+        val card = act.card()
+        card.addView(act.title("Log measurements", 17f))
+        card.addView(act.sub("All optional — log only what you measure."))
+        val err = act.errorBox()
+        val notice = act.noticeBox()
+        card.addView(err)
+        card.addView(notice)
+        val inputs = HashMap<String, android.widget.EditText>()
+        for ((key, label) in fields) {
+            card.addView(act.label(label))
+            val inp = act.input("—", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+            inputs[key] = inp
+            card.addView(inp)
+        }
+        val submit = act.primaryBtn("Log measurements") {}
+        card.addView(submit)
+        contentCol.addView(card)
+
+        val histCard = act.card()
+        histCard.addView(act.title("History", 17f))
+        val histLoading = act.sub("Loading…")
+        histCard.addView(histLoading)
+        contentCol.addView(histCard)
+
+        fun loadHistory() {
+            bg {
+                when (val r = act.api.measurements(g.id)) {
+                    is Res.Ok -> ui {
+                        histCard.removeView(histLoading)
+                        while (histCard.childCount > 1) histCard.removeViewAt(1)
+                        if (r.v.isEmpty()) histCard.addView(act.sub("No measurements logged yet."))
+                        for (m in r.v) {
+                            val row = act.row()
+                            val main = LinearLayout(act)
+                            main.orientation = LinearLayout.VERTICAL
+                            main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            main.addView(act.body(m.summary(), 15f))
+                            main.addView(act.sub(formatDate(m.recordedAt.substring(0, 10)), 13f))
+                            row.addView(main)
+                            histCard.addView(row)
+                        }
+                    }
+                    is Res.Err -> ui { histLoading.text = r.msg }
+                }
+            }
+        }
+        loadHistory()
+
+        submit.setOnClickListener {
+            val row = HashMap<String, Double?>()
+            var any = false
+            for ((key, label) in fields) {
+                val raw = inputs[key]?.text.toString().trim()
+                val n = raw.toDoubleOrNull()
+                if (raw.isNotEmpty() && (n == null || n <= 0)) {
+                    err.showError("$label must be a number above zero.")
+                    return@setOnClickListener
+                }
+                if (n != null) {
+                    row[key] = Math.round(n * 10) / 10.0
+                    any = true
+                } else row[key] = null
+            }
+            if (!any) {
+                err.showError("Enter at least one measurement.")
+                return@setOnClickListener
+            }
+            err.hideBox()
+            notice.hideBox()
+            submit.isEnabled = false
+            bg {
+                when (val r = act.api.insertMeasurement(g.id, row)) {
+                    is Res.Ok -> ui {
+                        submit.isEnabled = true
+                        for (inp in inputs.values) inp.setText("")
+                        notice.showNotice("Measurements logged.")
+                        loadHistory()
+                    }
+                    is Res.Err -> ui { submit.isEnabled = true; err.showError(r.msg) }
+                }
+            }
+        }
+    }
+
+    // ---- Pot tab ----
+
+    private fun renderPot(g: Group) {
+        val loadingTv = act.sub("Loading pot…")
+        contentCol.addView(loadingTv)
+        bg {
+            val payRes = act.api.potPayments(g.id)
+            ui {
+                contentCol.removeAllViews()
+                if (payRes is Res.Err) {
+                    val e = act.errorBox(); e.showError(payRes.msg); contentCol.addView(e)
+                    return@ui
+                }
+                val payments = (payRes as Res.Ok).v.associateBy { it.userId }
+                val paidCount = members.count { payments[it.userId]?.status == "paid" }
+                val totalCard = act.card()
+                totalCard.addView(act.title("Pot", 17f))
+                totalCard.addView(act.body(formatMoney(g.buyInCents * paidCount), 24f, true))
+                totalCard.addView(act.sub("${formatMoney(g.buyInCents)} buy-in × $paidCount paid · ${members.size - paidCount} unpaid"))
+                contentCol.addView(totalCard)
+
+                val whoCard = act.card()
+                whoCard.addView(act.title("Who paid", 17f))
+                val err = act.errorBox()
+                whoCard.addView(err)
+                for (m in members) {
+                    val paid = payments[m.userId]?.status == "paid"
+                    val row = act.row()
+                    val main = LinearLayout(act)
+                    main.orientation = LinearLayout.VERTICAL
+                    main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    main.addView(act.body(m.displayName + (if (m.userId == act.supa.userId) " (you)" else ""), 15f, true))
+                    main.addView(act.sub(if (paid) "Paid" else "Not paid yet", 13f))
+                    row.addView(main)
+                    row.addView(act.badge(if (paid) "Paid" else "Unpaid", paid))
+                    if (isAdmin()) {
+                        val markBtn = act.linkBtn(if (paid) "Mark unpaid" else "Mark paid") {}
+                        markBtn.setOnClickListener {
+                            bg {
+                                when (val r = act.api.markPaid(g.id, m.userId, g.buyInCents, !paid)) {
+                                    is Res.Ok -> ui { renderTab() }
+                                    is Res.Err -> ui { err.showError(r.msg) }
+                                }
+                            }
+                        }
+                        row.addView(markBtn)
+                    }
+                    whoCard.addView(row)
+                    whoCard.addView(act.vspace(6))
+                }
+                contentCol.addView(whoCard)
+
+                val noteCard = act.card()
+                noteCard.addView(act.title("Where the money goes", 17f))
+                noteCard.addView(act.body(if (g.potAccountNote.isNotBlank()) g.potAccountNote else "No pot account note set${if (isAdmin()) " — add one in Group Settings." else "."}"))
+                noteCard.addView(act.sub("Money moves to the admin's account outside the app. The app tracks who paid — it never holds money."))
+                contentCol.addView(noteCard)
+
+                if (g.referralLink.isNotBlank()) {
+                    val refCard = act.card()
+                    refCard.addView(act.title("Wealthsimple referral", 17f))
+                    refCard.addView(act.sub("New to Wealthsimple? Sign up with the admin's referral link."))
+                    refCard.addView(act.linkBtn("Open Wealthsimple referral link") { act.openUrl(g.referralLink) })
+                    contentCol.addView(refCard)
+                }
+            }
+        }
+    }
+
+    // ---- Members tab ----
+
+    private fun renderMembers(g: Group) {
+        val card = act.card()
+        card.addView(act.title("Members (${members.size})", 17f))
+        val err = act.errorBox()
+        card.addView(err)
+        if (members.isEmpty()) card.addView(act.sub("No members yet."))
+        for (m in members) {
+            val row = act.row()
+            val main = LinearLayout(act)
+            main.orientation = LinearLayout.VERTICAL
+            main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            main.addView(act.body(m.displayName + (if (m.userId == act.supa.userId) " (you)" else ""), 15f, true))
+            main.addView(act.sub("Joined ${formatDate(m.joinedAt.substring(0, 10))}", 13f))
+            row.addView(main)
+            if (m.userId == g.adminId) row.addView(act.badge("Admin", true))
+            if (isAdmin() && m.userId != act.supa.userId && m.userId != g.adminId) {
+                val rm = act.linkBtn("Remove") {}
+                rm.setOnClickListener {
+                    act.confirm("Remove ${m.displayName}?", "Remove ${m.displayName} from ${g.name}? They will lose access to the group at once.") {
+                        bg {
+                            when (val r = act.api.removeMember(g.id, m.userId)) {
+                                is Res.Ok -> ui { load() }
+                                is Res.Err -> ui { err.showError(r.msg) }
+                            }
+                        }
+                    }
+                }
+                row.addView(rm)
+            }
+            card.addView(row)
+            card.addView(act.vspace(6))
+        }
+        if (isAdmin()) card.addView(act.sub("Share the invite link (in Group Settings) to add members."))
+        contentCol.addView(card)
+    }
+
+    // ---- Settings tab (admin only) ----
+
+    private fun renderSettings(g: Group) {
+        val today = todayISO()
+        val started = g.startDate <= today
+        val isFinished = g.status == "finished"
+
+        val inviteCard = act.card()
+        inviteCard.addView(act.title("Invite link", 17f))
+        inviteCard.addView(act.sub("Anyone with this link can join. Regenerating it kills the old link immediately."))
+        val invErr = act.errorBox()
+        val invNotice = act.noticeBox()
+        inviteCard.addView(invErr)
+        inviteCard.addView(invNotice)
+        var inviteToken = g.inviteToken
+        val inviteLink = { "https://weightlossgroupchallenge.com/join/$inviteToken" }
+        inviteCard.addView(act.label("Invite link"))
+        val linkInput = act.input(inviteLink())
+        linkInput.isFocusable = false
+        inviteCard.addView(linkInput)
+        val copyBtn = act.secondaryBtn("Copy link") {
+            val cm = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Invite link", inviteLink()))
+            act.toast("Invite link copied.")
+        }
+        inviteCard.addView(copyBtn)
+        val regenBtn = act.secondaryBtn("Regenerate link") {}
+        inviteCard.addView(regenBtn)
+        inviteCard.addView(act.sub("Invite code (for manual entry): ${g.inviteCode}"))
+        regenBtn.setOnClickListener {
+            act.confirm("Regenerate the invite link?", "The old link stops working immediately.") {
+                bg {
+                    when (val r = act.api.regenerateToken(g.id)) {
+                        is Res.Ok -> ui {
+                            inviteToken = r.v
+                            linkInput.setText(inviteLink())
+                            invNotice.showNotice("Invite link regenerated. The old link no longer works.")
+                        }
+                        is Res.Err -> ui { invErr.showError(r.msg) }
+                    }
+                }
+            }
+        }
+        contentCol.addView(inviteCard)
+
+        val formCard = act.card()
+        formCard.addView(act.title("Group settings", 17f))
+        val err = act.errorBox()
+        val notice = act.noticeBox()
+        formCard.addView(err)
+        formCard.addView(notice)
+        var cadence = g.cadence
+        var metric = g.rankingMetric
+        formCard.addView(act.label("Weigh-in cadence"))
+        val cadenceIdx = listOf("daily", "weekly", "biweekly", "monthly").indexOf(g.cadence).coerceAtLeast(0)
+        val cadRow = act.segmented(listOf("Daily", "Weekly", "Bi-weekly", "Monthly"), cadenceIdx) { i ->
+            cadence = listOf("daily", "weekly", "biweekly", "monthly")[i]
+        }
+        cadRow.isEnabled = !started
+        formCard.addView(cadRow)
+        if (started) formCard.addView(act.sub("Locked — the start date has passed."))
+        formCard.addView(act.label("Ranking metric"))
+        formCard.addView(act.segmented(listOf("% lost", "lbs lost"), if (g.rankingMetric == "lbs") 1 else 0) { i ->
+            metric = listOf("percent", "lbs")[i]
+        })
+        if (started) formCard.addView(act.sub("Locked — the start date has passed."))
+        formCard.addView(act.label("Start date (YYYY-MM-DD)"))
+        val startInput = act.input(g.startDate)
+        startInput.isEnabled = !started
+        formCard.addView(startInput)
+        formCard.addView(act.label("End date (can only extend)"))
+        val endInput = act.input(g.endDate)
+        formCard.addView(endInput)
+        formCard.addView(act.sub("Currently ends ${formatDate(g.endDate)}."))
+        formCard.addView(act.label("Buy-in (\$)"))
+        val buyInInput = act.input(String.format("%.2f", g.buyInCents / 100.0), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        formCard.addView(buyInInput)
+        formCard.addView(act.label("Group chat link"))
+        val chatInput = act.input(g.groupChatLink)
+        formCard.addView(chatInput)
+        formCard.addView(act.label("Pot account note"))
+        val potInput = act.input(g.potAccountNote)
+        formCard.addView(potInput)
+        formCard.addView(act.label("Wealthsimple referral link"))
+        val referralInput = act.input(g.referralLink)
+        formCard.addView(referralInput)
+        val saveBtn = act.primaryBtn("Save settings") {}
+        formCard.addView(saveBtn)
+        saveBtn.setOnClickListener {
+            val end = endInput.text.toString().trim()
+            if (end < g.endDate) {
+                err.showError("The end date can only be extended, never shortened.")
+                return@setOnClickListener
+            }
+            if (end < today) {
+                err.showError("The end date can’t be in the past.")
+                return@setOnClickListener
+            }
+            val buyInCents = maxOf(0, Math.round((buyInInput.text.toString().toDoubleOrNull() ?: 0.0) * 100).toInt())
+            val fields = org.json.JSONObject()
+                .put("cadence", cadence)
+                .put("ranking_metric", metric)
+                .put("start_date", startInput.text.toString().trim())
+                .put("end_date", end)
+                .put("buy_in_cents", buyInCents)
+                .put("group_chat_link", chatInput.text.toString().trim())
+                .put("pot_account_note", potInput.text.toString().trim())
+                .put("referral_link", referralInput.text.toString().trim())
+            err.hideBox()
+            notice.hideBox()
+            saveBtn.isEnabled = false
+            bg {
+                when (val r = act.api.updateGroup(g.id, fields)) {
+                    is Res.Ok -> ui { saveBtn.isEnabled = true; notice.showNotice("Settings saved."); load() }
+                    is Res.Err -> ui { saveBtn.isEnabled = true; err.showError(r.msg) }
+                }
+            }
+        }
+        contentCol.addView(formCard)
+
+        val closeCard = act.card()
+        closeCard.addView(act.title("Close group & declare winner", 17f))
+        val closeErr = act.errorBox()
+        closeCard.addView(closeErr)
+        if (isFinished) {
+            closeCard.addView(act.body("This group is finished."))
+        } else {
+            val candLoading = act.sub("Loading leaderboard…")
+            closeCard.addView(candLoading)
+            bg {
+                when (val r = act.api.leaderboard(g.id)) {
+                    is Res.Ok -> {
+                        val cands = r.v.filter { it.percentLost != null || it.lostKg != null }
+                            .sortedByDescending { if (g.rankingMetric == "percent") it.percentLost else it.lostKg }
+                        ui {
+                            closeCard.removeView(candLoading)
+                            if (cands.isEmpty()) {
+                                closeCard.addView(act.sub("No one has weighed in yet, so there’s no winner to declare."))
+                                return@ui
+                            }
+                            closeCard.addView(act.sub("Top of the leaderboard is pre-selected. Closing freezes the board; the pot payout happens outside the app."))
+                            var winnerId = g.winnerId ?: cands[0].userId
+                            val spinner = android.widget.Spinner(act)
+                            val adapter = android.widget.ArrayAdapter<String>(act, android.R.layout.simple_spinner_item, cands.map { it.displayName })
+                            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                            spinner.adapter = adapter
+                            spinner.setSelection(cands.indexOfFirst { it.userId == winnerId }.coerceAtLeast(0))
+                            spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { winnerId = cands[pos].userId }
+                                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+                            }
+                            closeCard.addView(spinner)
+                            val closeBtn = act.primaryBtn("Close group & declare winner") {}
+                            closeCard.addView(closeBtn)
+                            closeBtn.setOnClickListener {
+                                val winner = cands.find { it.userId == winnerId }
+                                act.confirm("Close ${g.name}?", "Close ${g.name} and declare ${winner?.displayName ?: "this member"} the winner? This freezes the leaderboard.") {
+                                    val fields = org.json.JSONObject()
+                                        .put("status", "finished")
+                                        .put("winner_id", winnerId)
+                                    bg {
+                                        when (val r2 = act.api.updateGroup(g.id, fields)) {
+                                            is Res.Ok -> ui { load() }
+                                            is Res.Err -> ui { closeErr.showError(r2.msg) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is Res.Err -> ui { candLoading.text = r.msg }
+                }
+            }
+        }
+        contentCol.addView(closeCard)
+    }
+}

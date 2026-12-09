@@ -1,0 +1,359 @@
+package com.weightlossgroupchallenge.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Data methods — one per web screen's queries, same tables/views/RPCs.
+ * All calls are synchronous (run them on a background thread) and return
+ * Res<T>. Query shapes mirror the web app so RLS behaves identically.
+ */
+class Api(val supa: Supa) {
+    val uid: String get() = supa.userId ?: ""
+
+    // ---- Profile ----
+
+    fun getProfile(): Res<Profile> {
+        return when (val r = supa.restObj("GET", "profiles", "select=*&id=${supa.eq(uid)}")) {
+            is Res.Ok -> Res.Ok(Profile.fromJson(r.v))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun updateProfile(name: String, heightCm: Double?, goalKg: Double?, unitPref: String): Res<Unit> {
+        val body = JSONObject()
+            .put("display_name", name)
+            .put("height_cm", if (heightCm == null) JSONObject.NULL else heightCm)
+            .put("goal_weight_kg", if (goalKg == null) JSONObject.NULL else goalKg)
+            .put("unit_pref", unitPref)
+        return when (val r = supa.rest("PATCH", "profiles", "id=${supa.eq(uid)}", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    // ---- Groups ----
+
+    fun listGroups(): Res<List<Group>> {
+        return when (val r = supa.restArr("GET", "groups", "select=*&order=start_date.asc")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { Group.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun getGroup(groupId: String): Res<Group> {
+        return when (val r = supa.restObj("GET", "groups", "select=*&id=${supa.eq(groupId)}")) {
+            is Res.Ok -> Res.Ok(Group.fromJson(r.v))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun createGroup(
+        name: String, startDate: String, endDate: String, cadence: String,
+        rankingMetric: String, buyInCents: Int, chatLink: String, potNote: String, referralLink: String
+    ): Res<Group> {
+        val body = JSONObject()
+            .put("name", name)
+            .put("admin_id", uid)
+            .put("start_date", startDate)
+            .put("end_date", endDate)
+            .put("cadence", cadence)
+            .put("ranking_metric", rankingMetric)
+            .put("buy_in_cents", buyInCents)
+            .put("group_chat_link", chatLink)
+            .put("pot_account_note", potNote)
+            .put("referral_link", referralLink)
+        return when (val r = supa.restObj("POST", "groups", "select=id,invite_code", body.toString(), "return=representation")) {
+            is Res.Ok -> {
+                // Re-read the full row (invite_token etc. are defaults).
+                val id = r.v.optString("id")
+                if (id.isBlank()) return Res.Err("Group was not created.")
+                when (val m = supa.rest("POST", "group_members", "", JSONObject().put("group_id", id).put("user_id", uid).toString())) {
+                    is Res.Err -> return Res.Err(m.msg)
+                    else -> {}
+                }
+                getGroup(id)
+            }
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun updateGroup(groupId: String, fields: JSONObject): Res<Unit> {
+        return when (val r = supa.rest("PATCH", "groups", "id=${supa.eq(groupId)}", fields.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun joinByCode(code: String): Res<String> {
+        return when (val r = supa.rpc("join_group_by_code", JSONObject().put("p_code", code.trim().uppercase()))) {
+            is Res.Ok -> Res.Ok(r.v.trim().trim('"'))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun joinByToken(token: String): Res<String> {
+        return when (val r = supa.rpc("join_group_by_token", JSONObject().put("p_token", token.trim()))) {
+            is Res.Ok -> Res.Ok(r.v.trim().trim('"'))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun previewInvite(token: String): Res<Pair<String, Int>> {
+        return when (val r = supa.rpcAnon("group_invite_preview", JSONObject().put("p_token", token.trim()))) {
+            is Res.Ok -> try {
+                val arr = JSONArray(r.v)
+                if (arr.length() == 0) Res.Err("This invite link is invalid or has been revoked. Ask the admin for a new one.")
+                else {
+                    val row = arr.getJSONObject(0)
+                    Res.Ok(Pair(row.optString("group_name"), row.optInt("member_count")))
+                }
+            } catch (e: Exception) {
+                Res.Err("This invite link is invalid or has been revoked.")
+            }
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun regenerateToken(groupId: String): Res<String> {
+        return when (val r = supa.rpc("regenerate_group_invite_token", JSONObject().put("p_group_id", groupId))) {
+            is Res.Ok -> Res.Ok(r.v.trim().trim('"'))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    // ---- Members / leaderboard / status ----
+
+    fun listMembers(groupId: String): Res<List<Member>> {
+        return when (val r = supa.restArr("GET", "group_members",
+            "select=group_id,user_id,joined_at,profiles(display_name)&group_id=${supa.eq(groupId)}&order=joined_at.asc")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { Member.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun leaderboard(groupId: String): Res<List<LeaderboardEntry>> {
+        return when (val r = supa.restArr("GET", "leaderboard_entries", "select=*&group_id=${supa.eq(groupId)}")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { LeaderboardEntry.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun myLeaderboardEntries(groupIds: List<String>): Res<List<LeaderboardEntry>> {
+        if (groupIds.isEmpty()) return Res.Ok(emptyList())
+        return when (val r = supa.restArr("GET", "leaderboard_entries",
+            "select=*&user_id=${supa.eq(uid)}&group_id=${supa.inList(groupIds)}")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { LeaderboardEntry.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun memberStatus(groupId: String): Res<List<MemberStatus>> {
+        return when (val r = supa.restArr("GET", "member_status", "select=*&group_id=${supa.eq(groupId)}")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { MemberStatus.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun removeMember(groupId: String, memberUserId: String): Res<Unit> {
+        return when (val r = supa.rest("DELETE", "group_members",
+            "group_id=${supa.eq(groupId)}&user_id=${supa.eq(memberUserId)}")) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    // ---- Weigh-ins ----
+
+    fun weighedInUserIds(groupId: String, periodStart: String): Res<Set<String>> {
+        return when (val r = supa.restArr("GET", "weigh_ins",
+            "select=user_id&group_id=${supa.eq(groupId)}&period_start=${supa.eq(periodStart)}")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { r.v.getJSONObject(it).optString("user_id") }.toSet())
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun myWeighInThisPeriod(groupId: String, periodStart: String): Res<WeighIn?> {
+        return when (val r = supa.restArr("GET", "weigh_ins",
+            "select=*&group_id=${supa.eq(groupId)}&user_id=${supa.eq(uid)}&period_start=${supa.eq(periodStart)}")) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else WeighIn.fromJson(r.v.getJSONObject(0)))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun lastWeighIn(groupId: String): Res<WeighIn?> {
+        return when (val r = supa.restArr("GET", "weigh_ins",
+            "select=*&group_id=${supa.eq(groupId)}&user_id=${supa.eq(uid)}&order=recorded_at.desc&limit=1")) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else WeighIn.fromJson(r.v.getJSONObject(0)))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun submitWeighIn(groupId: String, periodStart: String, weightKg: Double): Res<WeighIn> {
+        val body = JSONObject()
+            .put("group_id", groupId)
+            .put("user_id", uid)
+            .put("period_start", periodStart)
+            .put("weight_kg", Math.round(weightKg * 100) / 100.0)
+        return when (val r = supa.restObj("POST", "weigh_ins", "select=*", body.toString(), "return=representation")) {
+            is Res.Ok -> Res.Ok(WeighIn.fromJson(r.v))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun weighInsFeed(groupId: String, limit: Int = 30): Res<List<WeighIn>> {
+        return when (val r = supa.restArr("GET", "weigh_ins",
+            "select=id,recorded_at,weight_kg,profiles(display_name)&group_id=${supa.eq(groupId)}&order=recorded_at.desc&limit=$limit")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map {
+                val j = r.v.getJSONObject(it)
+                WeighIn(
+                    j.optString("id"), groupId, "", "",
+                    j.optDouble("weight_kg"), j.optString("recorded_at"),
+                    j.optJSONObject("profiles")?.optString("display_name")
+                )
+            })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    // ---- Check-ins / props / fasts / feed ----
+
+    fun insertCheckIn(groupId: String, activity: String, gymName: String?): Res<Unit> {
+        val body = JSONObject()
+            .put("group_id", groupId)
+            .put("user_id", uid)
+            .put("activity", activity)
+            .put("gym_name", if (gymName.isNullOrBlank()) JSONObject.NULL else gymName)
+        return when (val r = supa.rest("POST", "check_ins", "", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun checkInsFeed(groupId: String, limit: Int = 30): Res<List<CheckInRow>> {
+        return when (val r = supa.restArr("GET", "check_ins",
+            "select=id,checked_in_at,activity,gym_name,profiles(display_name)&group_id=${supa.eq(groupId)}&order=checked_in_at.desc&limit=$limit")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map {
+                val j = r.v.getJSONObject(it)
+                CheckInRow(
+                    j.optString("id"), "", j.optString("activity"),
+                    if (j.isNull("gym_name")) null else j.optString("gym_name"),
+                    j.optString("checked_in_at"),
+                    j.optJSONObject("profiles")?.optString("display_name") ?: "Member"
+                )
+            })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun fastsFor(userIds: List<String>, limit: Int = 30): Res<List<FastRow>> {
+        if (userIds.isEmpty()) return Res.Ok(emptyList())
+        return when (val r = supa.restArr("GET", "fasts",
+            "select=id,user_id,started_at,ended_at,profiles(display_name)&user_id=${supa.inList(userIds)}&order=started_at.desc&limit=$limit")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { FastRow.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun propsFor(checkInIds: List<String>): Res<List<PropRow>> {
+        if (checkInIds.isEmpty()) return Res.Ok(emptyList())
+        return when (val r = supa.restArr("GET", "check_in_props",
+            "select=check_in_id,user_id&check_in_id=${supa.inList(checkInIds)}")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map {
+                PropRow(r.v.getJSONObject(it).optString("check_in_id"), r.v.getJSONObject(it).optString("user_id"))
+            })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun giveProp(checkInId: String): Res<Unit> {
+        val body = JSONObject().put("check_in_id", checkInId).put("user_id", uid)
+        return when (val r = supa.rest("POST", "check_in_props", "", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun removeProp(checkInId: String): Res<Unit> {
+        return when (val r = supa.rest("DELETE", "check_in_props",
+            "check_in_id=${supa.eq(checkInId)}&user_id=${supa.eq(uid)}")) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun openFast(): Res<FastRow?> {
+        return when (val r = supa.restArr("GET", "fasts",
+            "select=id,user_id,started_at,ended_at&user_id=${supa.eq(uid)}&ended_at=is.null&order=started_at.desc&limit=1")) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else FastRow.fromJson(r.v.getJSONObject(0)))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun startFast(): Res<FastRow> {
+        val body = JSONObject().put("user_id", uid)
+        return when (val r = supa.restObj("POST", "fasts", "select=*", body.toString(), "return=representation")) {
+            is Res.Ok -> Res.Ok(FastRow.fromJson(r.v))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun stopFast(fastId: String, endedAtIso: String): Res<Unit> {
+        val body = JSONObject().put("ended_at", endedAtIso)
+        return when (val r = supa.rest("PATCH", "fasts", "id=${supa.eq(fastId)}&user_id=${supa.eq(uid)}", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    // ---- Measurements ----
+
+    fun measurements(groupId: String): Res<List<Measurement>> {
+        return when (val r = supa.restArr("GET", "measurements",
+            "select=*&group_id=${supa.eq(groupId)}&user_id=${supa.eq(uid)}&order=recorded_at.desc&limit=20")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { Measurement.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun insertMeasurement(groupId: String, fields: Map<String, Double?>): Res<Unit> {
+        val body = JSONObject().put("group_id", groupId).put("user_id", uid)
+        for ((k, v) in fields) body.put(k, if (v == null) JSONObject.NULL else v)
+        return when (val r = supa.rest("POST", "measurements", "", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    // ---- Pot ----
+
+    fun potPayments(groupId: String): Res<List<PotPayment>> {
+        return when (val r = supa.restArr("GET", "pot_payments", "select=*&group_id=${supa.eq(groupId)}")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { PotPayment.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun markPaid(groupId: String, memberUserId: String, amountCents: Int, paid: Boolean): Res<PotPayment> {
+        val body = JSONObject()
+            .put("group_id", groupId)
+            .put("user_id", memberUserId)
+            .put("amount_cents", amountCents)
+            .put("status", if (paid) "paid" else "unpaid")
+            .put("marked_by", uid)
+            .put("marked_at", java.time.Instant.now().toString())
+        return when (val r = supa.restObj("POST", "pot_payments",
+            "on_conflict=group_id,user_id&select=*", body.toString(), "resolution=merge-duplicates,return=representation")) {
+            is Res.Ok -> Res.Ok(PotPayment.fromJson(r.v))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    fun paidCount(groupId: String): Res<Int> {
+        return when (val r = supa.restArr("GET", "pot_payments",
+            "select=status&group_id=${supa.eq(groupId)}&status=eq.paid")) {
+            is Res.Ok -> Res.Ok(r.v.length())
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+}

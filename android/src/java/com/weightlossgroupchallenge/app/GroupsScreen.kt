@@ -15,6 +15,9 @@ class GroupsScreen(private val act: MainActivity) : Screen {
     private lateinit var err: TextView
     private lateinit var loading: TextView
     private lateinit var soloSummaryView: TextView
+    private lateinit var followingCol: LinearLayout
+    private lateinit var followingErr: TextView
+    private lateinit var followingLoading: TextView
 
     override fun view(): View {
         if (root != null) return root!!
@@ -85,6 +88,70 @@ class GroupsScreen(private val act: MainActivity) : Screen {
         val createBtn = act.primaryBtn("Create a group") { act.push(CreateGroupScreen(act)) }
         col.addView(createBtn)
 
+        // Follow someone — no group needed (008). Enter a friend's follow
+        // code to send a request; they accept before you see anything.
+        val followCard = act.card()
+        followCard.addView(act.title("Follow someone", 18f))
+        followCard.addView(act.sub("Got a friend's follow code? Enter it to send them a follow request. No group needed — you'll see how they're doing once they accept."))
+        val followErr = act.errorBox()
+        val followNotice = act.noticeBox()
+        followCard.addView(followErr)
+        followCard.addView(followNotice)
+        followCard.addView(act.label("Follow code"))
+        val followCodeInput = act.input("e.g. K7X2PQ")
+        followCard.addView(followCodeInput)
+        val followBtn = act.primaryBtn("Send follow request") {}
+        followCard.addView(followBtn)
+        col.addView(followCard)
+
+        followBtn.setOnClickListener {
+            val code = followCodeInput.text.toString().trim()
+            if (code.isBlank()) {
+                followErr.showError("Enter a follow code.")
+                return@setOnClickListener
+            }
+            followErr.hideBox()
+            followNotice.hideBox()
+            followBtn.isEnabled = false
+            bg {
+                when (val r = act.api.findProfileByFollowCode(code)) {
+                    is Res.Err -> ui { followBtn.isEnabled = true; followErr.showError(r.msg) }
+                    is Res.Ok -> {
+                        val target = r.v
+                        when {
+                            target == null -> ui { followBtn.isEnabled = true; followErr.showError("No one has that follow code. Check it and try again.") }
+                            target.id == act.api.uid -> ui { followBtn.isEnabled = true; followErr.showError("That's your own follow code — share it with a friend instead.") }
+                            else -> when (val s = act.api.sendFollowRequest(target.id)) {
+                                is Res.Ok -> ui {
+                                    followBtn.isEnabled = true
+                                    followCodeInput.setText("")
+                                    followNotice.showNotice("Request sent to ${target.displayName}. They'll need to accept before you can see their progress.")
+                                }
+                                is Res.Err -> ui {
+                                    followBtn.isEnabled = true
+                                    // Unique (follower, following): a request or follow already exists.
+                                    if (s.msg.contains("duplicate", ignoreCase = true)) {
+                                        followErr.showError("Request already sent to ${target.displayName} — waiting for them to accept.")
+                                    } else {
+                                        followErr.showError(s.msg)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        col.addView(act.title("People I follow", 18f))
+        followingLoading = act.sub("Loading people you follow…")
+        col.addView(followingLoading)
+        followingErr = act.errorBox()
+        col.addView(followingErr)
+        followingCol = LinearLayout(act)
+        followingCol.orientation = LinearLayout.VERTICAL
+        col.addView(followingCol)
+
         col.addView(act.title("My groups", 18f))
         loading = act.sub("Loading your groups…")
         col.addView(loading)
@@ -102,6 +169,7 @@ class GroupsScreen(private val act: MainActivity) : Screen {
     override fun onShow() {
         load()
         loadSoloSummary()
+        loadFollowing()
     }
 
     private fun loadSoloSummary() {
@@ -130,6 +198,102 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                 }
                 soloSummaryView.text = parts.joinToString(" · ")
                 soloSummaryView.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+            }
+        }
+    }
+
+    /** People I follow (008): leaderboard-style rows, no group needed.
+     * One person's solo weigh-ins give start (first) and latest weight;
+     * latest check-in + open fast give the live badges. Small N, so the
+     * per-person queries run one after another. */
+    private fun loadFollowing() {
+        if (!::followingCol.isInitialized) return
+        followingLoading.visibility = View.VISIBLE
+        followingErr.hideBox()
+        followingCol.removeAllViews()
+        bg {
+            val followsRes = act.api.listFollowing()
+            if (followsRes is Res.Err) {
+                ui { followingLoading.visibility = View.GONE; followingErr.showError(followsRes.msg) }
+                return@bg
+            }
+            val follows = (followsRes as Res.Ok).v
+            if (follows.isEmpty()) {
+                ui {
+                    followingLoading.visibility = View.GONE
+                    val empty = act.card()
+                    empty.addView(act.sub("You're not following anyone yet. Ask a friend for their follow code above."))
+                    followingCol.addView(empty)
+                }
+                return@bg
+            }
+            val profsRes = act.api.profilesFor(follows.map { it.followingId })
+            val profs = if (profsRes is Res.Ok) profsRes.v.associateBy { it.id } else emptyMap()
+            data class Row(
+                val follow: Follow,
+                val profile: Profile,
+                val first: SoloWeighIn?,
+                val latest: SoloWeighIn?,
+                val checkIn: CheckInRow?,
+                val fast: FastRow?
+            )
+            val rows = ArrayList<Row>()
+            for (f in follows) {
+                val p = profs[f.followingId] ?: continue
+                val wRes = act.api.soloWeighInsFor(p.id)
+                val ws = if (wRes is Res.Ok) wRes.v else emptyList()
+                val ciRes = act.api.latestCheckInFor(p.id)
+                val ci = if (ciRes is Res.Ok) ciRes.v else null
+                val fastRes = act.api.openFastFor(p.id)
+                val fast = if (fastRes is Res.Ok) fastRes.v else null
+                rows.add(Row(f, p, ws.firstOrNull(), ws.lastOrNull(), ci, fast))
+            }
+            ui {
+                followingLoading.visibility = View.GONE
+                val unitPref = act.profile?.unitPref ?: "lbs"
+                for (row in rows) {
+                    val p = row.profile
+                    val card = act.card()
+                    val nameRow = act.row()
+                    nameRow.addView(act.avatarView(p.displayName, p.avatarUrl, 40))
+                    nameRow.addView(act.body(p.displayName, 16f, true))
+                    card.addView(nameRow)
+                    if (row.first != null && row.latest != null) {
+                        val pct = (row.first.weightKg - row.latest.weightKg) / row.first.weightKg * 100
+                        val totalKg = row.first.weightKg - row.latest.weightKg
+                        val total = totalKg * (if (unitPref == "kg") 1.0 else LB_PER_KG)
+                        val pctSign = if (pct > 0) "−" else if (pct < 0) "+" else ""
+                        val totalSign = if (total > 0) "−" else if (total < 0) "+" else ""
+                        card.addView(act.sub(
+                            "$pctSign${String.format("%.1f", kotlin.math.abs(pct))}% · $totalSign${String.format("%.1f", kotlin.math.abs(total))} $unitPref total · now ${formatWeight(row.latest.weightKg, unitPref)}" +
+                            if (p.goalWeightKg != null) " · goal −${String.format("%.1f", (row.first.weightKg - p.goalWeightKg) / row.first.weightKg * 100)}%" else ""
+                        ))
+                        card.addView(act.sub("Start ${formatWeight(row.first.weightKg, unitPref)} · Last weigh-in ${formatDate(row.latest.weighedOn)}"))
+                    } else {
+                        card.addView(act.sub("No weigh-in yet"))
+                    }
+                    val badges = ArrayList<String>()
+                    if (row.checkIn != null && isLiveCheckIn(row.checkIn.checkedInAt)) {
+                        badges.add("${activityEmoji(row.checkIn.activity)} ${activityLabel(row.checkIn.activity)} · ${timeAgo(row.checkIn.checkedInAt)}")
+                    }
+                    if (row.fast != null) {
+                        badges.add("⏱️ Fasting ${formatElapsedShort(row.fast.startedAt)}")
+                    }
+                    if (badges.isNotEmpty()) {
+                        val badgeRow = act.row()
+                        for (b in badges) badgeRow.addView(act.badge(b, true))
+                        card.addView(badgeRow)
+                    }
+                    card.addView(act.linkBtn("Unfollow") {
+                        bg {
+                            when (val r = act.api.deleteFollow(row.follow.id)) {
+                                is Res.Ok -> ui { loadFollowing() }
+                                is Res.Err -> ui { followingErr.showError(r.msg) }
+                            }
+                        }
+                    })
+                    followingCol.addView(card)
+                }
             }
         }
     }

@@ -47,7 +47,7 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
         val buyInInput = act.input("0", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         compB.addView(buyInInput)
         compB.addView(act.label("Pot account note (optional)"))
-        val potInput = act.input("Where to send the buy-in, e.g. Wealthsimple account details")
+        val potInput = act.input("Where to send the buy-in, e.g. e-transfer details")
         compB.addView(potInput)
         compB.addView(act.label("Wealthsimple referral link (optional)"))
         val referralInput = act.input("https://…")

@@ -41,6 +41,112 @@ class Api(val supa: Supa) {
         }
     }
 
+    // ---- Follows (008): follow a profile without being in a group.
+    // Accept-first — a follow is a request until the followed person
+    // accepts. Discovery is by follow code, like group invite codes. ----
+
+    /** Look up a profile by its 6-char follow code (null if none). */
+    fun findProfileByFollowCode(code: String): Res<Profile?> {
+        return when (val r = supa.restArr("GET", "profiles",
+            "select=*&follow_code=${supa.eq(code.trim().uppercase())}&limit=1")) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else Profile.fromJson(r.v.getJSONObject(0)))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Send a follow request (insert as pending). */
+    fun sendFollowRequest(followingId: String): Res<Unit> {
+        val body = JSONObject()
+            .put("follower_id", uid)
+            .put("following_id", followingId)
+            .put("status", "pending")
+        return when (val r = supa.rest("POST", "follows", "", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** People I follow (accepted). */
+    fun listFollowing(): Res<List<Follow>> {
+        return when (val r = supa.restArr("GET", "follows",
+            "select=*&follower_id=${supa.eq(uid)}&status=eq.accepted&order=created_at.asc")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { Follow.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Incoming follow requests (pending, I am the followed person). */
+    fun listFollowRequests(): Res<List<Follow>> {
+        return when (val r = supa.restArr("GET", "follows",
+            "select=*&following_id=${supa.eq(uid)}&status=eq.pending&order=created_at.desc")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { Follow.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** People who follow me (accepted). */
+    fun listFollowers(): Res<List<Follow>> {
+        return when (val r = supa.restArr("GET", "follows",
+            "select=*&following_id=${supa.eq(uid)}&status=eq.accepted&order=created_at.desc")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { Follow.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Accept a follow request (only the followed person can do this). */
+    fun acceptFollow(followId: String): Res<Unit> {
+        val body = JSONObject().put("status", "accepted")
+        return when (val r = supa.rest("PATCH", "follows",
+            "id=${supa.eq(followId)}&following_id=${supa.eq(uid)}", body.toString())) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Delete one follow row — decline a request, remove a follower, or unfollow. */
+    fun deleteFollow(followId: String): Res<Unit> {
+        return when (val r = supa.rest("DELETE", "follows", "id=${supa.eq(followId)}")) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Profiles for a list of user ids. */
+    fun profilesFor(ids: List<String>): Res<List<Profile>> {
+        if (ids.isEmpty()) return Res.Ok(emptyList())
+        return when (val r = supa.restArr("GET", "profiles", "select=*&id=${supa.inList(ids)}")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { Profile.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** One person's solo weigh-ins, oldest first (first = start weight). */
+    fun soloWeighInsFor(userId: String): Res<List<SoloWeighIn>> {
+        return when (val r = supa.restArr("GET", "solo_weigh_ins",
+            "select=*&user_id=${supa.eq(userId)}&order=weighed_on.asc")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { SoloWeighIn.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** One person's latest profile check-in (null if none). */
+    fun latestCheckInFor(userId: String): Res<CheckInRow?> {
+        return when (val r = supa.restArr("GET", "profile_check_ins",
+            "select=id,user_id,checked_in_at,activity,gym_name&user_id=${supa.eq(userId)}&order=checked_in_at.desc&limit=1")) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else CheckInRow.fromJson(r.v.getJSONObject(0)))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** One person's open fast (null if not fasting). */
+    fun openFastFor(userId: String): Res<FastRow?> {
+        return when (val r = supa.restArr("GET", "fasts",
+            "select=id,user_id,started_at,ended_at&user_id=${supa.eq(userId)}&ended_at=is.null&order=started_at.desc&limit=1")) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else FastRow.fromJson(r.v.getJSONObject(0)))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
     // ---- Groups ----
 
     fun listGroups(): Res<List<Group>> {

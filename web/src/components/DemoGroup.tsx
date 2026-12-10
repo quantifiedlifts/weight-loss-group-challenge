@@ -144,8 +144,7 @@ export default function DemoGroup({ onBack, onCreateAccount }: Props) {
         <div className="card">
           <h2>Pot</h2>
           <p>
-            The admin sets the buy-in and holds the money separately — for
-            example in a Wealthsimple account. The app tracks who paid and how
+            The admin sets the buy-in and holds the money separately. The app tracks who paid and how
             much is in. It never holds money, and the winner takes it all.
           </p>
           <ul>

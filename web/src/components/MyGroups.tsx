@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
-import type { Group, LeaderboardEntry } from '../lib/types'
+import type { Group, LeaderboardEntry, UnitPref } from '../lib/types'
 import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
 import { formatDate, nextWeighInDue } from '../lib/dates'
 import SoloTracker from './SoloTracker'
+import { FollowByCode, FollowingList } from './Following'
 
 interface Props {
   user: User
@@ -26,11 +27,19 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
   const [joinError, setJoinError] = useState('')
   const [joinNotice, setJoinNotice] = useState('')
   const [joining, setJoining] = useState(false)
+  const [unitPref, setUnitPref] = useState<UnitPref>('lbs')
 
   async function loadGroups() {
     if (!supabase) return
     setLoading(true)
     setError('')
+    // Unit preference for the Following rows (weights display in it).
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('unit_pref')
+      .eq('id', user.id)
+      .maybeSingle()
+    if (prof) setUnitPref((prof as { unit_pref: UnitPref }).unit_pref)
     // RLS ("groups readable by members") returns exactly the groups
     // this user belongs to — all of them, not just one.
     const { data, error } = await supabase
@@ -137,6 +146,9 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
           Create a group
         </button>
       </div>
+
+      <FollowByCode user={user} />
+      <FollowingList user={user} unitPref={unitPref} />
 
       <h2 style={{ fontSize: 18, margin: '4px 0 12px' }}>
         My groups{groups.length > 0 ? ` (${groups.length})` : ''}

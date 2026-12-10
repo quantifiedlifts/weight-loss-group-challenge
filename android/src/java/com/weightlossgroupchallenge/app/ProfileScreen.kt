@@ -58,6 +58,15 @@ class ProfileScreen(private val act: MainActivity) : Screen {
             val openFast = if (openFastRes is Res.Ok) openFastRes.v else null
             val soloMRes = act.api.soloMeasurements()
             val soloM = if (soloMRes is Res.Ok) soloMRes.v else emptyList()
+            // Follows (008): incoming requests + my followers, with names.
+            val reqRes = act.api.listFollowRequests()
+            val requests = if (reqRes is Res.Ok) reqRes.v else emptyList()
+            val folRes = act.api.listFollowers()
+            val followers = if (folRes is Res.Ok) folRes.v else emptyList()
+            val followProfsRes = act.api.profilesFor(
+                (requests.map { it.followerId } + followers.map { it.followerId }).distinct()
+            )
+            val followProfs = if (followProfsRes is Res.Ok) followProfsRes.v.associateBy { it.id } else emptyMap()
             ui {
                 col.removeAllViews()
                 val card = act.card()
@@ -160,6 +169,84 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     }
                 }
                 col.addView(card)
+
+                // My follow code (008): share it so friends can follow me.
+                val followCodeCard = act.card()
+                followCodeCard.addView(act.title("My follow code", 17f))
+                followCodeCard.addView(act.sub("Share this code with friends so they can follow you — no group needed. Every follow is a request until you accept it, so nobody sees your progress unless you say yes."))
+                if (p.followCode != null) {
+                    followCodeCard.addView(act.body(p.followCode, 22f, true))
+                    followCodeCard.addView(act.secondaryBtn("Copy code") {
+                        val clipboard = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Follow code", p.followCode))
+                        act.toast("Follow code copied.")
+                    })
+                } else {
+                    followCodeCard.addView(act.sub("No follow code yet — it appears here once your profile is set up."))
+                }
+                col.addView(followCodeCard)
+
+                // Follow requests (008): accept or decline.
+                val reqCard = act.card()
+                reqCard.addView(act.title("Follow requests", 17f))
+                if (requests.isEmpty()) {
+                    reqCard.addView(act.sub("No follow requests right now."))
+                }
+                for (req in requests) {
+                    val name = followProfs[req.followerId]?.displayName ?: "Someone"
+                    val row = act.row()
+                    val main = android.widget.LinearLayout(act)
+                    main.orientation = android.widget.LinearLayout.VERTICAL
+                    main.layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    main.addView(act.body(name, 15f, true))
+                    main.addView(act.sub("Wants to follow you", 13f))
+                    row.addView(main)
+                    row.addView(act.linkBtn("Decline") {
+                        bg {
+                            when (val r = act.api.deleteFollow(req.id)) {
+                                is Res.Ok -> ui { load() }
+                                is Res.Err -> ui { err.showError(r.msg) }
+                            }
+                        }
+                    })
+                    row.addView(act.linkBtn("Accept") {
+                        bg {
+                            when (val r = act.api.acceptFollow(req.id)) {
+                                is Res.Ok -> ui { load() }
+                                is Res.Err -> ui { err.showError(r.msg) }
+                            }
+                        }
+                    })
+                    reqCard.addView(row)
+                }
+                col.addView(reqCard)
+
+                // My followers (008): remove someone who follows me.
+                val folCard = act.card()
+                folCard.addView(act.title("My followers", 17f))
+                if (followers.isEmpty()) {
+                    folCard.addView(act.sub("Nobody follows you yet."))
+                }
+                for (f in followers) {
+                    val name = followProfs[f.followerId]?.displayName ?: "Someone"
+                    val row = act.row()
+                    val main = android.widget.LinearLayout(act)
+                    main.orientation = android.widget.LinearLayout.VERTICAL
+                    main.layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    main.addView(act.body(name, 15f, true))
+                    main.addView(act.sub("Follows you", 13f))
+                    row.addView(main)
+                    row.addView(act.linkBtn("Remove") {
+                        bg {
+                            when (val r = act.api.deleteFollow(f.id)) {
+                                is Res.Ok -> ui { load() }
+                                is Res.Err -> ui { err.showError(r.msg) }
+                            }
+                        }
+                    })
+                    folCard.addView(row)
+                }
+                col.addView(folCard)
 
                 // Display: text size + light/dark theme (device-local).
                 val displayCard = act.card()

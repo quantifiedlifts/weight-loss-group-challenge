@@ -8,6 +8,7 @@ import { processAvatarFile } from '../lib/avatar'
 import { getDisplayPrefs, setFontPref, setThemePref, type FontSizePref, type ThemePref } from '../lib/display'
 import Avatar from './Avatar'
 import FastingClock from './FastingClock'
+import { FollowRequests, FollowersList, MyFollowCode } from './Following'
 
 /**
  * Profile (plan §8): display name, height, goal weight, unit preference.
@@ -302,6 +303,10 @@ export default function ProfileScreen({ user }: { user: User }) {
           </button>
         </form>
       </div>
+
+      <MyFollowCode followCode={profile.follow_code} />
+      <FollowRequests user={user} />
+      <FollowersList user={user} />
 
       <div className="card">
         <h2>Display</h2>

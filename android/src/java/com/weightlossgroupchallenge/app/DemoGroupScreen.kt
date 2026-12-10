@@ -153,7 +153,7 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
     private fun renderPot(content: LinearLayout) {
         val card = act.card()
         card.addView(act.title("Pot", 18f))
-        card.addView(act.body("The admin sets the buy-in and holds the money separately — for example in a Wealthsimple account. The app tracks who paid and how much is in. It never holds money, and the winner takes it all."))
+        card.addView(act.body("The admin sets the buy-in and holds the money separately. The app tracks who paid and how much is in. It never holds money, and the winner takes it all."))
         card.addView(act.sub("• Equal buy-in for every member."))
         card.addView(act.sub("• Winner takes the pot. Zero cut."))
         card.addView(act.sub("• Admin marks who paid."))

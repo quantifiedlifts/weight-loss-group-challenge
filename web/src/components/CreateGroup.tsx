@@ -224,7 +224,7 @@ export default function CreateGroup({ user, onCreated, onCancel }: Props) {
               id="pot-note"
               value={potAccountNote}
               onChange={(e) => setPotAccountNote(e.target.value)}
-              placeholder="Where to send the buy-in, e.g. Wealthsimple account details"
+              placeholder="Where to send the buy-in, e.g. e-transfer details"
             />
 
             <label htmlFor="referral-link">Wealthsimple referral link (optional)</label>

@@ -41,6 +41,17 @@ export interface Profile {
   height_cm: number | null
   goal_weight_kg: number | null
   unit_pref: UnitPref
+  follow_code: string | null
+  created_at: string
+}
+
+/** One follow row (008): accept-first — pending until the followed
+ * person accepts. */
+export interface Follow {
+  id: string
+  follower_id: string
+  following_id: string
+  status: 'pending' | 'accepted'
   created_at: string
 }
 

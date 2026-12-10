@@ -10,7 +10,8 @@ data class Profile(
     val avatarUrl: String?,
     val heightCm: Double?,
     val goalWeightKg: Double?,
-    val unitPref: String
+    val unitPref: String,
+    val followCode: String?
 ) {
     companion object {
         fun fromJson(j: JSONObject) = Profile(
@@ -19,7 +20,28 @@ data class Profile(
             j.optString("avatar_url", null),
             if (j.isNull("height_cm")) null else j.optDouble("height_cm"),
             if (j.isNull("goal_weight_kg")) null else j.optDouble("goal_weight_kg"),
-            j.optString("unit_pref", "lbs")
+            j.optString("unit_pref", "lbs"),
+            if (j.isNull("follow_code")) null else j.optString("follow_code")
+        )
+    }
+}
+
+/** One follow row (008): accept-first — pending until the followed
+ * person accepts. */
+data class Follow(
+    val id: String,
+    val followerId: String,
+    val followingId: String,
+    val status: String,
+    val createdAt: String
+) {
+    companion object {
+        fun fromJson(j: JSONObject) = Follow(
+            j.optString("id"),
+            j.optString("follower_id"),
+            j.optString("following_id"),
+            j.optString("status", "pending"),
+            j.optString("created_at")
         )
     }
 }

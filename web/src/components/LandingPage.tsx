@@ -37,6 +37,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
       <nav className="landing-nav" aria-label="Page sections">
         <a href="#how">How it works</a>
         <a href="#leaderboard">Leaderboard</a>
+        <a href="#features">Features</a>
         <a href="#public">Public groups</a>
         <a href="#pricing">Pricing</a>
         <a href="#display">Display</a>
@@ -139,6 +140,29 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
         </ol>
       </div>
 
+      <div className="card" id="wealthsimple">
+        <h2>Where the pot money goes</h2>
+        <p>
+          The app never holds the money — the admin holds the buy-ins
+          separately. Wealthsimple is super easy to use: you can open a
+          separate chequing account in minutes to hold the pot.
+        </p>
+        <p>
+          <a
+            className="btn btn-secondary"
+            href="https://www.wealthsimple.com/invite/J49ROQ"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Join Wealthsimple — get $25
+          </a>
+        </p>
+        <p className="small muted">
+          $25 for you and $25 for them when they fund $100 within 30 days.
+          Canada only — Wealthsimple is for Canadian residents.
+        </p>
+      </div>
+
       <div className="card">
         <h2>After the competition</h2>
         <p>
@@ -146,6 +170,18 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
           the group, weigh in whenever you want, and keep each other
           accountable to keep the weight off. The competition turns into a
           support group — no winner, no pot, no deadline, just the group.
+        </p>
+      </div>
+
+      <div className="card">
+        <h2>Follow people — no group needed</h2>
+        <p>
+          Losing weight solo with friends? Follow their profile and see how
+          they&apos;re doing — current weight, total lost, last weigh-in, and
+          whether they&apos;re at the gym or fasting. It works like a
+          leaderboard of just the people you follow. Every follow is a
+          request until they accept it, and you find people by sharing a
+          follow code — there&apos;s no public list of names.
         </p>
       </div>
 
@@ -160,7 +196,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
         </p>
       </div>
 
-      <div className="card">
+      <div className="card" id="features">
         <h2>What&apos;s included</h2>
         <p>
           Lose the most %, take the pot.
@@ -181,6 +217,31 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
           <li>
             <strong>Gym, walk and run check-ins</strong> — one tap, and the
             whole group sees it. Hand out 💪 props.
+          </li>
+          <li>
+            <strong>Fasting clock</strong> — start a fast and the timer runs
+            until you stop it. Your groups and followers can see
+            you&apos;re fasting.
+          </li>
+          <li>
+            <strong>Follow people</strong> — follow a friend&apos;s profile
+            with their follow code and see how they&apos;re doing, no group
+            needed. They accept before you can see anything.
+          </li>
+          <li>
+            <strong>Join a group</strong> — enter a friend&apos;s invite code
+            or open their invite link.
+          </li>
+          <li>
+            <strong>Create a group</strong> — a competition with an end date,
+            pot and winner, or a support group with no end date, no pot, no
+            winner — just friends keeping each other accountable. Weigh in
+            whenever you want.
+          </li>
+          <li>
+            <strong>Track solo</strong> — no group at all. Log your weight
+            weekly and your measurements when you want; starting weight is
+            the only required bit.
           </li>
         </ul>
       </div>
@@ -209,8 +270,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
         <h2>Free</h2>
         <p>
           The app is free. No subscription, no cut. The admin holds the buy-in
-          separately — for example in a Wealthsimple account — and the app
-          never holds money. Donations are welcome and help keep it free, but
+          separately and the app never holds money. Donations are welcome and help keep it free, but
           never required.
         </p>
         <ul>
@@ -280,6 +340,17 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
           </p>
         </details>
         <details>
+          <summary>Can I follow someone without joining their group?</summary>
+          <p>
+            Yes. Every profile has a follow code — share it with a friend and
+            they can send you a follow request. You accept before they can
+            see anything, and then they see your current weight, total lost,
+            last weigh-in, and gym or fasting status, like a leaderboard of
+            just the people they follow. You can unfollow or remove a follower
+            any time.
+          </p>
+        </details>
+        <details>
           <summary>Can I use it without a group?</summary>
           <p>
             Yes. Make a profile and track solo — log your weight weekly and
@@ -292,7 +363,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
           <summary>Is it really free?</summary>
           <p>
             Yes. The app is free and takes zero cut. The admin holds the buy-in
-            separately — for example in a Wealthsimple account. The app never
+            separately. The app never
             holds money. If you like it, feel free to donate — donations are
             welcome and accepted, and they help keep the app free. See Donate
             in the menu.

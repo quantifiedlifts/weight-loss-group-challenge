@@ -339,10 +339,12 @@ class MainActivity : Activity() {
             return
         }
         // Try to refresh the session, then load the profile.
+        // OFFLINE keeps the saved login: fall through to Groups — the profile
+        // load surfaces the retry-able error instead of forcing a sign-in.
         bg {
-            val ok = supa.ensureAuth()
+            val auth = supa.ensureAuth()
             ui {
-                if (!ok) {
+                if (auth == AuthCheck.SIGNED_OUT) {
                     replaceAll(AuthScreen(this))
                     return@ui
                 }

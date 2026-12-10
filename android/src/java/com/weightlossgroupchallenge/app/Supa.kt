@@ -17,6 +17,10 @@ sealed class Res<out T> {
     data class Err(val msg: String) : Res<Nothing>()
 }
 
+/** Result of ensuring a usable session. OFFLINE means "try again later" — the saved
+ * login is kept. Only SIGNED_OUT means the session is genuinely dead. */
+enum class AuthCheck { OK, SIGNED_OUT, OFFLINE }
+
 /**
  * Supabase REST client (no SDK — plain HttpURLConnection + org.json).
  * Mirrors the web app's supabase-js calls exactly: same tables, views,
@@ -151,26 +155,41 @@ class Supa(ctx: Context) {
         }
     }
 
-    /** Ensure a non-expired access token. Refreshes if needed. False = no session. */
+    /** Ensure a non-expired access token. Refreshes if needed.
+     * The saved session is wiped ONLY when the server rejects the refresh token
+     * (400/401). A network failure, rate limit or server error keeps the tokens,
+     * so a flaky connection can no longer log the user out. */
     @Synchronized
-    fun ensureAuth(): Boolean {
-        if (accessToken == null || userId == null) return false
-        if (System.currentTimeMillis() < expiresAtMs - 60_000) return true
-        val rt = refreshToken ?: return false
+    fun ensureAuth(): AuthCheck {
+        if (accessToken == null || userId == null) return AuthCheck.SIGNED_OUT
+        if (System.currentTimeMillis() < expiresAtMs - 60_000) return AuthCheck.OK
+        val rt = refreshToken ?: return AuthCheck.SIGNED_OUT
         val (code, body) = http(
             "POST", "$baseUrl/auth/v1/token?grant_type=refresh_token",
             JSONObject().put("refresh_token", rt).toString(), emptyMap()
         )
         if (code in 200..299) {
             return try {
-                applySessionJson(JSONObject(body))
-                true
+                val j = JSONObject(body)
+                if (j.optString("access_token", "").isBlank()) return AuthCheck.OFFLINE
+                applySessionJson(j)
+                AuthCheck.OK
             } catch (e: Exception) {
-                clearSession(); false
+                AuthCheck.OFFLINE
             }
         }
-        clearSession()
-        return false
+        if (code == 400 || code == 401) {
+            clearSession()
+            return AuthCheck.SIGNED_OUT
+        }
+        return AuthCheck.OFFLINE
+    }
+
+    /** Null when auth is fine; otherwise the message to surface for this call. */
+    fun authError(): String? = when (ensureAuth()) {
+        AuthCheck.OK -> null
+        AuthCheck.OFFLINE -> "Couldn't reach the server — check your connection and try again."
+        AuthCheck.SIGNED_OUT -> "You are signed out — please sign in again."
     }
 
     // ---- Auth (GoTrue) ----
@@ -221,7 +240,7 @@ class Supa(ctx: Context) {
 
     /** Change the signed-in user's password (GoTrue PUT /auth/v1/user). */
     fun updatePassword(newPassword: String): Res<Unit> {
-        if (!ensureAuth()) return Res.Err("You need to sign in again.")
+        authError()?.let { return Res.Err(it) }
         val body = JSONObject().put("password", newPassword)
         val (code, resp) = http("PUT", "$baseUrl/auth/v1/user", body.toString(), authHeaders())
         if (code !in 200..299) return Res.Err(errMsg(resp, "Could not change the password."))
@@ -275,7 +294,7 @@ class Supa(ctx: Context) {
      * the total off the Content-Range header). No row cap, unlike
      * fetching a page and taking .size. */
     fun countRows(table: String, query: String): Res<Int> {
-        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        authError()?.let { return Res.Err(it) }
         return try {
             val url = URL("$baseUrl/rest/v1/$table" + if (query.isNotEmpty()) "?$query" else "")
             val c = url.openConnection() as HttpURLConnection
@@ -321,7 +340,7 @@ class Supa(ctx: Context) {
      * with a cache-buster so a replaced photo shows at once.
      */
     fun uploadAvatar(bytes: ByteArray): Res<String> {
-        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        authError()?.let { return Res.Err(it) }
         val uid = userId ?: return Res.Err("You are signed out — please sign in again.")
         return try {
             val url = URL("$baseUrl/storage/v1/object/avatars/$uid/avatar.jpg")
@@ -348,7 +367,7 @@ class Supa(ctx: Context) {
 
     /** Delete this user's avatar file (ignores a missing file). */
     fun deleteAvatar(): Res<Unit> {
-        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        authError()?.let { return Res.Err(it) }
         val uid = userId ?: return Res.Err("You are signed out — please sign in again.")
         val (code, resp) = http(
             "DELETE", "$baseUrl/storage/v1/object/avatars/$uid/avatar.jpg",
@@ -370,7 +389,7 @@ class Supa(ctx: Context) {
 
     /** Upload a downscaled JPEG group picture (upsert). Returns the public URL with a cache-buster. */
     fun uploadGroupAvatar(groupId: String, bytes: ByteArray): Res<String> {
-        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        authError()?.let { return Res.Err(it) }
         return try {
             val url = URL("$baseUrl/storage/v1/object/avatars/groups/$groupId/avatar.jpg")
             val c = url.openConnection() as HttpURLConnection
@@ -396,7 +415,7 @@ class Supa(ctx: Context) {
 
     /** Delete a group's picture file (ignores a missing file). */
     fun deleteGroupAvatar(groupId: String): Res<Unit> {
-        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        authError()?.let { return Res.Err(it) }
         val (code, resp) = http(
             "DELETE", "$baseUrl/storage/v1/object/avatars/groups/$groupId/avatar.jpg",
             null, authHeaders()
@@ -419,7 +438,7 @@ class Supa(ctx: Context) {
         method: String, table: String, query: String = "",
         body: String? = null, prefer: String? = null, single: Boolean = false
     ): Res<String> {
-        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        authError()?.let { return Res.Err(it) }
         val extra = HashMap<String, String>()
         extra.putAll(authHeaders())
         if (prefer != null) extra["Prefer"] = prefer
@@ -447,7 +466,7 @@ class Supa(ctx: Context) {
 
     /** RPC call. Returns the raw JSON body (scalar, object or array). */
     fun rpc(name: String, params: JSONObject): Res<String> {
-        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        authError()?.let { return Res.Err(it) }
         val extra = HashMap<String, String>()
         extra.putAll(authHeaders())
         val (code, resp) = http("POST", "$baseUrl/rest/v1/rpc/$name", params.toString(), extra)

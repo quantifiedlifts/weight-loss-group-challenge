@@ -9,7 +9,7 @@ import android.widget.TextView
 
 /**
  * Group detail — tabbed shell (plan §8). Tabs: Home, Weigh In, Feed,
- * Measure, Pot, Members, Settings (all members; admin sections gated).
+ * Measure, Pot, Members, Settings (Settings is admin-only, 015).
  * Each tab fetches its own data on open, so switching tabs always shows fresh data.
  */
 class GroupDetailScreen(private val act: MainActivity, private val groupId: String) : Screen {
@@ -22,6 +22,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
 
     private var group: Group? = null
     private var members: List<Member> = emptyList()
+    private var adminIds: List<String> = emptyList()
     private var tab = "home"
     private var pendingNotice: String? = null
 
@@ -58,7 +59,10 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         root = null
     }
 
-    private fun isAdmin(): Boolean = group?.adminId == act.supa.userId
+    // Admin = in group_admins (primary or co-admin, 015).
+    // groups.admin_id is only the primary admin now.
+    private fun isAdmin(): Boolean = adminIds.contains(act.supa.userId)
+    private fun isPrimaryAdmin(): Boolean = group?.adminId == act.supa.userId
 
     private fun load() {
         if (!::col.isInitialized) return
@@ -77,10 +81,13 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             val g = (gRes as Res.Ok).v
             val mRes = act.api.listMembers(groupId)
             val m = if (mRes is Res.Ok) mRes.v else emptyList()
+            val aRes = act.api.getGroupAdmins(groupId)
+            val a = if (aRes is Res.Ok) aRes.v else emptyList()
             ui {
                 loading.visibility = View.GONE
                 group = g
                 members = m
+                adminIds = a
                 renderHeader()
                 renderTabs()
                 renderTab()
@@ -112,23 +119,29 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         headMain.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         headMain.addView(act.title(g.name, 28f))
         headRow.addView(headMain)
-        val gearBtn = act.secondaryBtn("⚙️") {}
-        // secondaryBtn() is MATCH_PARENT width (full-width button) — inside
-        // this header row it took the whole row and squeezed the title to
-        // nothing (v1.0.22 bug). Force wrap-content so it's a small square
-        // button sized to its icon, sitting next to the title.
-        gearBtn.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { setMargins(0, 0, 0, 0) }
-        gearBtn.minimumWidth = 0
-        gearBtn.setOnClickListener { tab = "settings"; renderTabs(); renderTab() }
-        headRow.addView(gearBtn)
+        // Gear is admin-only (015): non-admins get no Settings at all.
+        // The button itself stays the small wrap-content square from
+        // the v1.0.24 fix — never full-width again.
+        if (isAdmin()) {
+            val gearBtn = act.secondaryBtn("⚙️") {}
+            // secondaryBtn() is MATCH_PARENT width (full-width button) — inside
+            // this header row it took the whole row and squeezed the title to
+            // nothing (v1.0.22 bug). Force wrap-content so it's a small square
+            // button sized to its icon, sitting next to the title.
+            gearBtn.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 0, 0, 0) }
+            gearBtn.minimumWidth = 0
+            gearBtn.setOnClickListener { tab = "settings"; renderTabs(); renderTab() }
+            headRow.addView(gearBtn)
+        }
         col.addView(headRow)
         val badges = act.row()
         badges.addView(act.badge(g.status))
         badges.addView(act.badge(if (g.kind == "support") "Support group" else "Competition"))
-        if (isAdmin()) badges.addView(act.badge("You are the admin", true))
+        if (isPrimaryAdmin()) badges.addView(act.badge("You are the admin", true))
+        else if (isAdmin()) badges.addView(act.badge("You are a co-admin", true))
         if (g.winnerId != null) badges.addView(act.badge("Finished", true))
         col.addView(badges)
         if (g.kind == "support") {
@@ -159,7 +172,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         // Support groups have no pot.
         val visible = tabs.filter {
             !(g.status == "closed" && it.first != "home" && it.first != "members") &&
-                !(g.kind == "support" && it.first == "pot")
+                !(g.kind == "support" && it.first == "pot") &&
+                !(it.first == "settings" && !isAdmin())
         }
         if (visible.none { it.first == tab }) tab = "home"
         for ((id, label) in visible) {
@@ -409,6 +423,30 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 checkCard.addView(act.title("Check in", 17f))
                 renderCheckInButtons(checkCard, g)
                 contentCol.addView(checkCard)
+
+                // Leave group (015): Settings is admin-only, so
+                // non-admins leave from here, at the bottom of Home.
+                if (!isAdmin()) {
+                    val leaveCard = act.card()
+                    leaveCard.addView(act.title("Leave group", 17f))
+                    leaveCard.addView(act.sub("You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile."))
+                    val leaveErr = act.errorBox()
+                    leaveCard.addView(leaveErr)
+                    val leaveBtn = act.secondaryBtn("Leave group") {}
+                    leaveCard.addView(leaveBtn)
+                    leaveBtn.setOnClickListener {
+                        act.confirm("Leave ${g.name}?", "You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.") {
+                            leaveBtn.isEnabled = false
+                            bg {
+                                when (val r = act.api.leaveGroup(g.id)) {
+                                    is Res.Ok -> ui { act.pop() }
+                                    is Res.Err -> ui { leaveBtn.isEnabled = true; leaveErr.showError(r.msg) }
+                                }
+                            }
+                        }
+                    }
+                    contentCol.addView(leaveCard)
+                }
             }
         }
     }
@@ -971,7 +1009,9 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             main.addView(act.sub("Joined ${formatDate(m.joinedAt.substring(0, 10))}", 13f))
             row.addView(main)
             if (m.userId == g.adminId) row.addView(act.badge("Admin", true))
-            if (isAdmin() && m.userId != act.supa.userId && m.userId != g.adminId) {
+            else if (adminIds.contains(m.userId)) row.addView(act.badge("Co-admin", true))
+            // Admins can't remove other admins — demote them in Settings first.
+            if (isAdmin() && m.userId != act.supa.userId && !adminIds.contains(m.userId)) {
                 val rm = act.linkBtn("Remove") {}
                 rm.setOnClickListener {
                     act.confirm("Remove ${m.displayName}?", "Remove ${m.displayName} from ${g.name}? They will lose access to the group at once.") {
@@ -1387,14 +1427,57 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 }
             }
         }
+        // Co-admins (015): any admin can promote a member or demote a
+        // co-admin. The primary admin can never be demoted (pass admin
+        // on first) and the last admin can never be demoted — the
+        // server enforces both.
+        val coCard = act.card()
+        coCard.addView(act.title("Co-admins", 17f))
+        coCard.addView(act.sub("Co-admins can do everything the admin can: settings, invite link, group picture, pot, closing the group, removing members. At least one admin must always remain."))
+        val coErr = act.errorBox()
+        val coNotice = act.noticeBox()
+        coCard.addView(coErr)
+        coCard.addView(coNotice)
+        for (m in members) {
+            val isPrimary = m.userId == g.adminId
+            val isCo = !isPrimary && adminIds.contains(m.userId)
+            val row = act.row()
+            val main = LinearLayout(act)
+            main.orientation = LinearLayout.VERTICAL
+            main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            main.addView(act.body(m.displayName + (if (m.userId == act.supa.userId) " (you)" else ""), 15f, true))
+            main.addView(act.sub(if (isPrimary) "Admin" else if (isCo) "Co-admin" else "Member", 13f))
+            row.addView(main)
+            if (!isPrimary) {
+                val btn = act.linkBtn(if (isCo) "Remove as co-admin" else "Make co-admin") {}
+                btn.setOnClickListener {
+                    fun doIt() {
+                        btn.isEnabled = false
+                        bg {
+                            val r = if (isCo) act.api.demoteAdmin(g.id, m.userId) else act.api.promoteAdmin(g.id, m.userId)
+                            when (r) {
+                                is Res.Ok -> ui { coNotice.showNotice(if (isCo) "${m.displayName} is no longer a co-admin." else "${m.displayName} is now a co-admin."); load() }
+                                is Res.Err -> ui { btn.isEnabled = true; coErr.showError(r.msg) }
+                            }
+                        }
+                    }
+                    if (isCo) act.confirm("Remove ${m.displayName} as a co-admin?", "They stay a member.") { doIt() } else doIt()
+                }
+                row.addView(btn)
+            }
+            coCard.addView(row)
+            coCard.addView(act.vspace(6))
+        }
+        contentCol.addView(coCard)
         contentCol.addView(closeCard)
     }
 
-    // ---- Settings tab (all members): leave group + pass admin. ----
+    // ---- Settings tab (admin-only, 015): leave group + pass admin. ----
     // Admin-only cards live in renderAdminSettings above.
 
     private fun renderSettings(g: Group) {
         val admin = isAdmin()
+        val primary = isPrimaryAdmin()
         if (admin) renderAdminSettings(g)
 
         val leaveCard = act.card()
@@ -1405,7 +1488,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         leaveCard.addView(loadingTv)
         contentCol.addView(leaveCard)
 
-        // Pass-admin card (admin only, when there is someone to pass to).
+        // Pass-admin card (primary admin only — only the primary can
+        // pass the primary role on — when there is someone to pass to).
         val passCard = act.card()
         val passErr = act.errorBox()
         val passNotice = act.noticeBox()
@@ -1423,7 +1507,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     // joined_at order) — the second person who joined.
                     ui {
                         leaveCard.removeView(loadingTv)
-                        if (admin && others.isNotEmpty()) {
+                        if (primary && others.isNotEmpty()) {
                             passCard.addView(act.title("Pass admin to…", 17f))
                             passCard.addView(act.sub("Hand the group to another member. You stay a member — they run the group from then on."))
                             passCard.addView(passErr)
@@ -1455,7 +1539,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                             // Pass-admin goes above Leave.
                             contentCol.addView(passCard, contentCol.indexOfChild(leaveCard))
                         }
-                        if (admin) {
+                        if (primary) {
                             leaveCard.addView(act.sub(
                                 if (others.isNotEmpty()) "Leaving passes admin on first — the longest-standing member is pre-selected, but you can pick anyone."
                                 else "You’re the only member — leaving closes the group for good."
@@ -1464,7 +1548,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                             leaveCard.addView(act.sub("You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile."))
                         }
                         var leaveTo = if (others.isNotEmpty()) others[0].userId else ""
-                        if (admin && others.isNotEmpty()) {
+                        if (primary && others.isNotEmpty()) {
                             val leaveSpinner = android.widget.Spinner(act)
                             val leaveAdapter = android.widget.ArrayAdapter<String>(act, android.R.layout.simple_spinner_item, others.map { it.displayName })
                             leaveAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
@@ -1487,7 +1571,11 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                                     }
                                 }
                             }
-                            if (!admin) {
+                            // Co-admin leaving: other admins remain, so
+                            // no transfer is needed. The last admin can
+                            // never get here — the primary must pass
+                            // admin on first (branch below).
+                            if (!primary) {
                                 act.confirm("Leave ${g.name}?", "You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.") { doLeave() }
                             } else if (others.isNotEmpty()) {
                                 val next = others.find { it.userId == leaveTo } ?: others[0]

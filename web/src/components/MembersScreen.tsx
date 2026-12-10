@@ -10,11 +10,12 @@ interface Props {
   user: User
   members: GroupMember[]
   isAdmin: boolean
+  adminIds: string[]
   onMembersChanged: () => void
 }
 
 /** Members (plan §8): member list; admin removes members. */
-export default function MembersScreen({ group, user, members, isAdmin, onMembersChanged }: Props) {
+export default function MembersScreen({ group, user, members, isAdmin, adminIds, onMembersChanged }: Props) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -59,7 +60,11 @@ export default function MembersScreen({ group, user, members, isAdmin, onMembers
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {m.user_id === group.admin_id && <span className="badge accent">Admin</span>}
-            {isAdmin && m.user_id !== user.id && m.user_id !== group.admin_id && (
+            {m.user_id !== group.admin_id && adminIds.includes(m.user_id) && (
+              <span className="badge accent">Co-admin</span>
+            )}
+            {/* Admins can't remove other admins — demote them in Settings first. */}
+            {isAdmin && m.user_id !== user.id && !adminIds.includes(m.user_id) && (
               <button
                 className="link-btn"
                 type="button"

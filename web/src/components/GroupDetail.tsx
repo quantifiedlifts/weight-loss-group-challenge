@@ -40,6 +40,7 @@ const TABS: { id: Tab; label: string }[] = [
 export default function GroupDetail({ user, groupId, onBack }: Props) {
   const [group, setGroup] = useState<Group | null>(null)
   const [members, setMembers] = useState<GroupMember[]>([])
+  const [adminIds, setAdminIds] = useState<string[]>([])
   const [profile, setProfile] = useState<Profile | null>(null)
   const [tab, setTab] = useState<Tab>('home')
   const [loading, setLoading] = useState(true)
@@ -70,6 +71,17 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
     else setMembers((m ?? []) as unknown as GroupMember[])
   }
 
+  // Admins (015): group_admins holds every admin — primary + co-admins.
+  // groups.admin_id is only the primary admin now.
+  async function loadAdmins() {
+    if (!supabase) return
+    const { data } = await supabase
+      .from('group_admins')
+      .select('user_id')
+      .eq('group_id', groupId)
+    setAdminIds(((data ?? []) as { user_id: string }[]).map((r) => r.user_id))
+  }
+
   useEffect(() => {
     async function load() {
       if (!supabase) return
@@ -77,6 +89,7 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
       setError('')
       await loadGroup()
       await loadMembers()
+      await loadAdmins()
       const { data: p } = await supabase
         .from('profiles')
         .select('*')
@@ -102,15 +115,19 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
   }
   if (!group) return null
 
-  const isAdmin = group.admin_id === user.id
+  // Admin = in group_admins (primary or co-admin). Primary admin is
+  // groups.admin_id; co-admins are the other rows in group_admins.
+  const isAdmin = adminIds.includes(user.id)
+  const isPrimaryAdmin = group.admin_id === user.id
   const unitPref = profile?.unit_pref ?? 'lbs'
   const isSupport = group.kind === 'support'
   const isClosed = group.status === 'closed'
   // Closed groups are read-only: leaderboard + members only.
-  // Support groups have no pot.
+  // Support groups have no pot. Settings is admin-only (015).
   const visibleTabs = TABS.filter((t) => {
     if (isClosed && t.id !== 'home' && t.id !== 'members') return false
     if (isSupport && t.id === 'pot') return false
+    if (!isAdmin && t.id === 'settings') return false
     return true
   })
 
@@ -128,10 +145,12 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
             <div>
               <span className="badge">{group.status}</span>
               <span className="badge">{isSupport ? 'Support group' : 'Competition'}</span>
-              {isAdmin && <span className="badge accent">You are the admin</span>}
+              {isPrimaryAdmin && <span className="badge accent">You are the admin</span>}
+              {isAdmin && !isPrimaryAdmin && <span className="badge accent">You are a co-admin</span>}
               {group.winner_id && <span className="badge accent">Finished</span>}
             </div>
           </div>
+          {isAdmin && (
           <button
             className="btn btn-secondary"
             type="button"
@@ -142,6 +161,7 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
           >
             ⚙️
           </button>
+          )}
         </div>
         <p className="small muted" style={{ margin: '8px 0 0' }}>
           {isSupport ? (
@@ -189,7 +209,9 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
         ))}
       </div>
 
-      {tab === 'home' && <GroupHome group={group} user={user} profile={profile} />}
+      {tab === 'home' && (
+        <GroupHome group={group} user={user} profile={profile} isAdmin={isAdmin} onLeft={onBack} />
+      )}
       {tab === 'weighin' && (
         <WeighIn key="weighin" group={group} user={user} profile={profile} />
       )}
@@ -213,6 +235,7 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
           user={user}
           members={members}
           isAdmin={isAdmin}
+          adminIds={adminIds}
           onMembersChanged={() => void loadMembers()}
         />
       )}
@@ -222,10 +245,13 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
           group={group}
           user={user}
           isAdmin={isAdmin}
+          isPrimaryAdmin={isPrimaryAdmin}
+          adminIds={adminIds}
           onLeft={onBack}
           onGroupChanged={() => {
             void loadGroup()
             void loadMembers()
+            void loadAdmins()
           }}
         />
       )}

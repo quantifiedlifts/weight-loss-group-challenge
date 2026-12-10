@@ -316,6 +316,40 @@ class Api(val supa: Supa) {
         }
     }
 
+    /** User ids of every admin of a group — primary + co-admins (015
+     * group_admins). Members can read this list (RLS policy). */
+    fun getGroupAdmins(groupId: String): Res<List<String>> {
+        return when (val r = supa.restArr("GET", "group_admins",
+            "select=user_id&group_id=${supa.eq(groupId)}")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { r.v.getJSONObject(it).optString("user_id") })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Promote a member to co-admin (015 promote_admin RPC). Caller must
+     * be an admin; the target must be a member. */
+    fun promoteAdmin(groupId: String, userId: String): Res<Unit> {
+        val params = JSONObject()
+            .put("p_group_id", groupId)
+            .put("p_user_id", userId)
+        return when (val r = supa.rpc("promote_admin", params)) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Demote a co-admin (015 demote_admin RPC). Caller must be an admin;
+     * the primary admin and the last admin cannot be demoted. */
+    fun demoteAdmin(groupId: String, userId: String): Res<Unit> {
+        val params = JSONObject()
+            .put("p_group_id", groupId)
+            .put("p_user_id", userId)
+        return when (val r = supa.rpc("demote_admin", params)) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
     // ---- Weigh-ins (007): weight lives on the profile (solo_weigh_ins,
     // one per day). One weigh-in counts in every group the member is in.
     // The old per-group weigh_ins table is superseded — do not use it. ----

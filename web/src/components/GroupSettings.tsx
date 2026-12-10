@@ -11,6 +11,8 @@ interface Props {
   group: Group
   user: User
   isAdmin: boolean
+  isPrimaryAdmin: boolean
+  adminIds: string[]
   onLeft: () => void
   onGroupChanged: () => void
 }
@@ -28,7 +30,7 @@ const METRICS: RankingMetric[] = ['percent', 'lbs']
  * declare the winner, start a new competition in a finished group, and
  * regenerate the invite link.
  */
-export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupChanged }: Props) {
+export default function GroupSettings({ group, user, isAdmin, isPrimaryAdmin, adminIds, onLeft, onGroupChanged }: Props) {
   const today = toISODate(new Date())
   const started = group.start_date <= today
   const isFinished = group.status === 'finished'
@@ -69,6 +71,10 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
   const [leaveError, setLeaveError] = useState('')
   const [passError, setPassError] = useState('')
   const [passNotice, setPassNotice] = useState('')
+  // Co-admins (015): promote / demote members.
+  const [coAdminError, setCoAdminError] = useState('')
+  const [coAdminNotice, setCoAdminNotice] = useState('')
+  const [coAdminBusy, setCoAdminBusy] = useState('')
   const others = members.filter((m) => m.user_id !== user.id)
 
   const buyInLocked = paidCount > 0
@@ -369,8 +375,8 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
         async function leaveGroup() {
     if (!supabase) return
     setLeaveError('')
-    if (isAdmin && others.length > 0) {
-      // Admin leaves: pass admin first (longest-standing member is
+    if (isPrimaryAdmin && others.length > 0) {
+      // Primary admin leaves: pass admin first (longest-standing member is
       // pre-selected), then remove the old admin's membership.
       const next = others.find((m) => m.user_id === leaveTo) ?? others[0]
       if (
@@ -390,7 +396,7 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
         setBusy(false)
         return
       }
-    } else if (isAdmin) {
+    } else if (isPrimaryAdmin) {
       // Sole member: leaving closes the group for good instead.
       if (
         !window.confirm(
@@ -410,6 +416,9 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
         return
       }
     } else {
+      // Co-admin leaving: other admins remain, so no transfer is
+      // needed — the last admin can never get here, because the
+      // primary admin must pass admin on first (branch above).
       if (
         !window.confirm(
           `Leave ${group.name}? You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.`,
@@ -435,7 +444,7 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
   }
 
   async function passAdmin() {
-    if (!supabase || !isAdmin || others.length === 0) return
+    if (!supabase || !isPrimaryAdmin || others.length === 0) return
     const next = others.find((m) => m.user_id === passTo) ?? others[0]
     if (
       !window.confirm(
@@ -457,6 +466,49 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
       return
     }
     setPassNotice(`Admin passed to ${next.display_name}.`)
+    onGroupChanged()
+  }
+
+  // Co-admins (015): any admin can promote a member or demote a
+  // co-admin. The primary admin can never be demoted (pass admin on
+  // first) and the last admin can never be demoted — the server
+  // enforces both.
+  async function promoteAdmin(memberUserId: string, name: string) {
+    if (!supabase || !isAdmin) return
+    setCoAdminError('')
+    setCoAdminNotice('')
+    setCoAdminBusy(memberUserId)
+    const { error } = await supabase.rpc('promote_admin', {
+      p_group_id: group.id,
+      p_user_id: memberUserId,
+    })
+    setCoAdminBusy('')
+    if (error) {
+      setCoAdminError(error.message)
+      return
+    }
+    setCoAdminNotice(`${name} is now a co-admin.`)
+    onGroupChanged()
+  }
+
+  async function demoteAdmin(memberUserId: string, name: string) {
+    if (!supabase || !isAdmin) return
+    if (!window.confirm(`Remove ${name} as a co-admin? They stay a member.`)) {
+      return
+    }
+    setCoAdminError('')
+    setCoAdminNotice('')
+    setCoAdminBusy(memberUserId)
+    const { error } = await supabase.rpc('demote_admin', {
+      p_group_id: group.id,
+      p_user_id: memberUserId,
+    })
+    setCoAdminBusy('')
+    if (error) {
+      setCoAdminError(error.message)
+      return
+    }
+    setCoAdminNotice(`${name} is no longer a co-admin.`)
     onGroupChanged()
   }
 
@@ -810,7 +862,7 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
         </div>
       ))}
 
-      {isAdmin && others.length > 0 && (
+      {isPrimaryAdmin && others.length > 0 && (
         <div className="card">
           <h2>Pass admin to…</h2>
           <p className="small muted" style={{ margin: '0 0 8px' }}>
@@ -842,17 +894,67 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
         </div>
       )}
 
+      {isAdmin && (
+        <div className="card">
+          <h2>Co-admins</h2>
+          <p className="small muted" style={{ margin: '0 0 8px' }}>
+            Co-admins can do everything the admin can: settings, invite
+            link, group picture, pot, closing the group, removing members.
+            At least one admin must always remain.
+          </p>
+          {coAdminError && <div className="error">{coAdminError}</div>}
+          {coAdminNotice && <div className="notice">{coAdminNotice}</div>}
+          {members.map((m) => {
+            const isPrimary = m.user_id === group.admin_id
+            const isCoAdmin = !isPrimary && adminIds.includes(m.user_id)
+            const isSelf = m.user_id === user.id
+            return (
+              <div key={m.user_id} className="member-row">
+                <div>
+                  <div className="name">
+                    {m.display_name}
+                    {isSelf ? ' (you)' : ''}
+                  </div>
+                  <div className="sub">
+                    {isPrimary ? 'Admin' : isCoAdmin ? 'Co-admin' : 'Member'}
+                  </div>
+                </div>
+                {isPrimary ? null : isCoAdmin ? (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    disabled={coAdminBusy === m.user_id}
+                    onClick={() => void demoteAdmin(m.user_id, m.display_name)}
+                  >
+                    Remove as co-admin
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    disabled={coAdminBusy === m.user_id}
+                    onClick={() => void promoteAdmin(m.user_id, m.display_name)}
+                  >
+                    Make co-admin
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
       <div className="card">
         <h2>Leave group</h2>
         <p className="small muted" style={{ margin: '0 0 8px' }}>
-          {isAdmin
+          {isPrimaryAdmin
             ? others.length > 0
               ? 'Leaving passes admin on first — the longest-standing member is pre-selected, but you can pick anyone.'
               : 'You’re the only member — leaving closes the group for good.'
             : 'You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.'}
         </p>
         {leaveError && <div className="error">{leaveError}</div>}
-        {isAdmin && others.length > 0 && (
+        {isPrimaryAdmin && others.length > 0 && (
           <>
             <label htmlFor="leave-to">New admin</label>
             <select

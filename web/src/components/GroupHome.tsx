@@ -18,10 +18,12 @@ interface Props {
   group: Group
   user: User
   profile: Profile | null
+  isAdmin: boolean
+  onLeft: () => void
 }
 
 /** Group Home (plan §8): due banner, your rank, pot summary, check-ins, leaderboard. */
-export default function GroupHome({ group, user, profile }: Props) {
+export default function GroupHome({ group, user, profile, isAdmin, onLeft }: Props) {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([])
   const [statusByUser, setStatusByUser] = useState<Record<string, MemberStatus>>({})
   const [weighedIn, setWeighedIn] = useState<Set<string>>(new Set())
@@ -30,6 +32,34 @@ export default function GroupHome({ group, user, profile }: Props) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  const [leaveError, setLeaveError] = useState('')
+  const [leaving, setLeaving] = useState(false)
+
+  // Leave group (015): Settings is admin-only, so non-admins leave
+  // from here, at the bottom of the Home tab. Same confirm flow.
+  async function leaveGroup() {
+    if (!supabase) return
+    if (
+      !window.confirm(
+        `Leave ${group.name}? You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.`,
+      )
+    ) {
+      return
+    }
+    setLeaveError('')
+    setLeaving(true)
+    const { error: dError } = await supabase
+      .from('group_members')
+      .delete()
+      .eq('group_id', group.id)
+      .eq('user_id', user.id)
+    setLeaving(false)
+    if (dError) {
+      setLeaveError(dError.message)
+      return
+    }
+    onLeft()
+  }
 
   const unitPref: UnitPref = profile?.unit_pref ?? 'lbs'
   // Support groups and finished competitions: weigh in whenever, one
@@ -199,6 +229,25 @@ export default function GroupHome({ group, user, profile }: Props) {
           onCheckedIn={() => setRefreshKey((k) => k + 1)}
         />
       </div>
+
+      {!isAdmin && (
+        <div className="card">
+          <h2>Leave group</h2>
+          <p className="small muted" style={{ margin: '0 0 8px' }}>
+            You’ll stop appearing in this group. Your profile, weigh-ins and
+            check-ins stay on your profile.
+          </p>
+          {leaveError && <div className="error">{leaveError}</div>}
+          <button
+            className="btn btn-secondary"
+            type="button"
+            disabled={leaving}
+            onClick={() => void leaveGroup()}
+          >
+            {leaving ? 'Leaving…' : 'Leave group'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

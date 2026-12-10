@@ -87,7 +87,7 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
 
     const { data: checkIns } = await supabase
       .from('profile_check_ins')
-      .select('id, checked_in_at, activity, gym_name, profiles(display_name)')
+      .select('id, checked_in_at, activity, gym_name, profiles!profile_check_ins_user_id_fkey(display_name)')
       .in('user_id', memberIds)
       .order('checked_in_at', { ascending: false })
       .limit(FEED_LIMIT)

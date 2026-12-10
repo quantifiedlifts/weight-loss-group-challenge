@@ -429,7 +429,7 @@ class Api(val supa: Supa) {
     fun checkInsFeed(memberIds: List<String>, limit: Int = 30): Res<List<CheckInRow>> {
         if (memberIds.isEmpty()) return Res.Ok(emptyList())
         return when (val r = supa.restArr("GET", "profile_check_ins",
-            "select=id,user_id,checked_in_at,activity,gym_name,profiles(display_name)&user_id=${supa.inList(memberIds)}&order=checked_in_at.desc&limit=$limit")) {
+            "select=id,user_id,checked_in_at,activity,gym_name,profiles!profile_check_ins_user_id_fkey(display_name)&user_id=${supa.inList(memberIds)}&order=checked_in_at.desc&limit=$limit")) {
             is Res.Ok -> Res.Ok((0 until r.v.length()).map { CheckInRow.fromJson(r.v.getJSONObject(it)) })
             is Res.Err -> Res.Err(r.msg)
         }

@@ -9,8 +9,8 @@ import android.widget.TextView
 
 /**
  * Group detail — tabbed shell (plan §8). Tabs: Home, Weigh In, Feed,
- * Measure, Pot, Members, Settings (admin only). Each tab fetches its own
- * data on open, so switching tabs always shows fresh data.
+ * Measure, Pot, Members, Settings (all members; admin sections gated).
+ * Each tab fetches its own data on open, so switching tabs always shows fresh data.
  */
 class GroupDetailScreen(private val act: MainActivity, private val groupId: String) : Screen {
     private var root: View? = null
@@ -138,8 +138,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         // Closed groups are read-only: leaderboard + members only.
         // Support groups have no pot.
         val visible = tabs.filter {
-            (it.first != "settings" || isAdmin()) &&
-                !(g.status == "closed" && it.first != "home" && it.first != "members") &&
+            !(g.status == "closed" && it.first != "home" && it.first != "members") &&
                 !(g.kind == "support" && it.first == "pot")
         }
         if (visible.none { it.first == tab }) tab = "home"
@@ -177,7 +176,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             "measure" -> renderMeasure(g)
             "pot" -> renderPot(g)
             "members" -> renderMembers(g)
-            "settings" -> if (isAdmin()) renderSettings(g)
+            "settings" -> renderSettings(g)
         }
     }
 
@@ -259,6 +258,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     sub1.append(" · ${Math.round(entry.progressToGoal * 100)}% there")
                 }
             }
+            if (entry.glp1Medication != null) sub1.append(" · On ${entry.glp1Medication}")
             main.addView(act.sub(sub1.toString(), 14f))
             val sub2 = StringBuilder(
                 if (entry.startWeightKg != null) {
@@ -874,9 +874,9 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         contentCol.addView(card)
     }
 
-    // ---- Settings tab (admin only) ----
+    // ---- Settings tab: admin sections (invite, form, close) ----
 
-    private fun renderSettings(g: Group) {
+    private fun renderAdminSettings(g: Group) {
         val today = todayISO()
         val started = g.startDate <= today
         val isFinished = g.status == "finished"
@@ -1218,5 +1218,133 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             }
         }
         contentCol.addView(closeCard)
+    }
+
+    // ---- Settings tab (all members): leave group + pass admin. ----
+    // Admin-only cards live in renderAdminSettings above.
+
+    private fun renderSettings(g: Group) {
+        val admin = isAdmin()
+        if (admin) renderAdminSettings(g)
+
+        val leaveCard = act.card()
+        leaveCard.addView(act.title("Leave group", 17f))
+        val leaveErr = act.errorBox()
+        leaveCard.addView(leaveErr)
+        val loadingTv = act.sub("Loading members…")
+        leaveCard.addView(loadingTv)
+        contentCol.addView(leaveCard)
+
+        // Pass-admin card (admin only, when there is someone to pass to).
+        val passCard = act.card()
+        val passErr = act.errorBox()
+        val passNotice = act.noticeBox()
+
+        bg {
+            when (val r = act.api.listMembers(g.id)) {
+                is Res.Err -> ui {
+                    leaveCard.removeView(loadingTv)
+                    leaveErr.showError(r.msg)
+                }
+                is Res.Ok -> {
+                    val me = act.supa.userId
+                    val others = r.v.filter { it.userId != me }
+                    // Longest-standing member first (listMembers is
+                    // joined_at order) — the second person who joined.
+                    ui {
+                        leaveCard.removeView(loadingTv)
+                        if (admin && others.isNotEmpty()) {
+                            passCard.addView(act.title("Pass admin to…", 17f))
+                            passCard.addView(act.sub("Hand the group to another member. You stay a member — they run the group from then on."))
+                            passCard.addView(passErr)
+                            passCard.addView(passNotice)
+                            var passTo = others[0].userId
+                            val passSpinner = android.widget.Spinner(act)
+                            val passAdapter = android.widget.ArrayAdapter<String>(act, android.R.layout.simple_spinner_item, others.map { it.displayName })
+                            passAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                            passSpinner.adapter = passAdapter
+                            passSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { passTo = others[pos].userId }
+                                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+                            }
+                            passCard.addView(passSpinner)
+                            val passBtn = act.secondaryBtn("Pass admin") {}
+                            passCard.addView(passBtn)
+                            passBtn.setOnClickListener {
+                                val next = others.find { it.userId == passTo } ?: others[0]
+                                act.confirm("Pass admin to ${next.displayName}?", "You’ll stay a member, but ${next.displayName} will run the group.") {
+                                    passBtn.isEnabled = false
+                                    bg {
+                                        when (val tr = act.api.transferAdmin(g.id, next.userId)) {
+                                            is Res.Ok -> ui { passBtn.isEnabled = true; passNotice.showNotice("Admin passed to ${next.displayName}."); load() }
+                                            is Res.Err -> ui { passBtn.isEnabled = true; passErr.showError(tr.msg) }
+                                        }
+                                    }
+                                }
+                            }
+                            // Pass-admin goes above Leave.
+                            contentCol.addView(passCard, contentCol.indexOfChild(leaveCard))
+                        }
+                        if (admin) {
+                            leaveCard.addView(act.sub(
+                                if (others.isNotEmpty()) "Leaving passes admin on first — the longest-standing member is pre-selected, but you can pick anyone."
+                                else "You’re the only member — leaving closes the group for good."
+                            ))
+                        } else {
+                            leaveCard.addView(act.sub("You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile."))
+                        }
+                        var leaveTo = if (others.isNotEmpty()) others[0].userId else ""
+                        if (admin && others.isNotEmpty()) {
+                            val leaveSpinner = android.widget.Spinner(act)
+                            val leaveAdapter = android.widget.ArrayAdapter<String>(act, android.R.layout.simple_spinner_item, others.map { it.displayName })
+                            leaveAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                            leaveSpinner.adapter = leaveAdapter
+                            leaveSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { leaveTo = others[pos].userId }
+                                override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+                            }
+                            leaveCard.addView(leaveSpinner)
+                        }
+                        val leaveBtn = act.secondaryBtn("Leave group") {}
+                        leaveCard.addView(leaveBtn)
+                        leaveBtn.setOnClickListener {
+                            fun doLeave() {
+                                leaveBtn.isEnabled = false
+                                bg {
+                                    when (val r2 = act.api.leaveGroup(g.id)) {
+                                        is Res.Ok -> ui { act.pop() }
+                                        is Res.Err -> ui { leaveBtn.isEnabled = true; leaveErr.showError(r2.msg) }
+                                    }
+                                }
+                            }
+                            if (!admin) {
+                                act.confirm("Leave ${g.name}?", "You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.") { doLeave() }
+                            } else if (others.isNotEmpty()) {
+                                val next = others.find { it.userId == leaveTo } ?: others[0]
+                                act.confirm("Leave ${g.name}?", "Leave ${g.name} and pass admin to ${next.displayName}? You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.") {
+                                    leaveBtn.isEnabled = false
+                                    bg {
+                                        when (val tr = act.api.transferAdmin(g.id, next.userId)) {
+                                            is Res.Err -> ui { leaveBtn.isEnabled = true; leaveErr.showError(tr.msg) }
+                                            is Res.Ok -> doLeave()
+                                        }
+                                    }
+                                }
+                            } else {
+                                act.confirm("Leave ${g.name}?", "You’re the only member. Leaving closes ${g.name} for good — members keep their profiles and history, but nothing new can be added.") {
+                                    leaveBtn.isEnabled = false
+                                    bg {
+                                        when (val cr = act.api.updateGroup(g.id, org.json.JSONObject().put("status", "closed"))) {
+                                            is Res.Err -> ui { leaveBtn.isEnabled = true; leaveErr.showError(cr.msg) }
+                                            is Res.Ok -> doLeave()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

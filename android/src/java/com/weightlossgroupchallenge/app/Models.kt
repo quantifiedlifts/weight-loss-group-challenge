@@ -12,6 +12,8 @@ data class Profile(
     val goalWeightKg: Double?,
     val unitPref: String,
     val followCode: String?,
+    /** GLP-1 / fat-loss peptide label (011). Null = not on one. Label only. */
+    val glp1Medication: String?,
     val createdAt: String
 ) {
     companion object {
@@ -23,6 +25,7 @@ data class Profile(
             if (j.isNull("goal_weight_kg")) null else j.optDouble("goal_weight_kg"),
             j.optString("unit_pref", "lbs"),
             if (j.isNull("follow_code")) null else j.optString("follow_code"),
+            if (j.isNull("glp1_medication")) null else j.optString("glp1_medication"),
             j.optString("created_at", "")
         )
     }
@@ -114,6 +117,7 @@ data class LeaderboardEntry(
     val userId: String,
     val displayName: String,
     val avatarUrl: String?,
+    val glp1Medication: String?,
     val startWeightKg: Double?,
     val latestWeightKg: Double?,
     val lostKg: Double?,
@@ -130,6 +134,7 @@ data class LeaderboardEntry(
             j.optString("user_id"),
             j.optString("display_name"),
             j.optString("avatar_url", null),
+            if (j.isNull("glp1_medication")) null else j.optString("glp1_medication"),
             if (j.isNull("start_weight_kg")) null else j.optDouble("start_weight_kg"),
             if (j.isNull("latest_weight_kg")) null else j.optDouble("latest_weight_kg"),
             if (j.isNull("lost_kg")) null else j.optDouble("lost_kg"),

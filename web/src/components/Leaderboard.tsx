@@ -133,6 +133,9 @@ export default function Leaderboard({
                     )}
                   </span>
                 )}
+                {entry.glp1_medication && (
+                  <span> · On {entry.glp1_medication}</span>
+                )}
               </div>
               <div className="leader-sub">
                 {entry.start_weight_kg != null ? (

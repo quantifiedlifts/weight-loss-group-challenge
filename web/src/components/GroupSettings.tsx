@@ -8,6 +8,8 @@ import { addDays, formatDate, nextJan2, toISODate } from '../lib/dates'
 interface Props {
   group: Group
   user: User
+  isAdmin: boolean
+  onLeft: () => void
   onGroupChanged: () => void
 }
 
@@ -24,7 +26,7 @@ const METRICS: RankingMetric[] = ['percent', 'lbs']
  * declare the winner, start a new competition in a finished group, and
  * regenerate the invite link.
  */
-export default function GroupSettings({ group, onGroupChanged }: Props) {
+export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupChanged }: Props) {
   const today = toISODate(new Date())
   const started = group.start_date <= today
   const isFinished = group.status === 'finished'
@@ -54,6 +56,17 @@ export default function GroupSettings({ group, onGroupChanged }: Props) {
   const [newCadence, setNewCadence] = useState<Cadence>('weekly')
   const [newRanking, setNewRanking] = useState<RankingMetric>('percent')
   const [newBuyIn, setNewBuyIn] = useState('0')
+  // Leave group + pass admin (010). Members are joined_at order, so the
+  // first remaining member is the longest-standing one.
+  const [members, setMembers] = useState<
+    { user_id: string; joined_at: string; display_name: string }[]
+  >([])
+  const [leaveTo, setLeaveTo] = useState('')
+  const [passTo, setPassTo] = useState('')
+  const [leaveError, setLeaveError] = useState('')
+  const [passError, setPassError] = useState('')
+  const [passNotice, setPassNotice] = useState('')
+  const others = members.filter((m) => m.user_id !== user.id)
 
   const buyInLocked = paidCount > 0
   const inviteLink = `https://weightlossgroupchallenge.com/join/${inviteToken}`
@@ -85,6 +98,30 @@ export default function GroupSettings({ group, onGroupChanged }: Props) {
       if (group.winner_id) {
         const w = ((rows ?? []) as LeaderboardEntry[]).find((r) => r.user_id === group.winner_id)
         if (w) setWinnerName(w.display_name)
+      }
+
+      // Members for the leave / pass-admin pickers, longest-standing first.
+      const { data: memberRows } = await supabase
+        .from('group_members')
+        .select('user_id, joined_at, profiles(display_name)')
+        .eq('group_id', group.id)
+        .order('joined_at', { ascending: true })
+      const ms = (
+        (memberRows ?? []) as unknown as {
+          user_id: string
+          joined_at: string
+          profiles: { display_name: string } | null
+        }[]
+      ).map((m) => ({
+        user_id: m.user_id,
+        joined_at: m.joined_at,
+        display_name: m.profiles?.display_name ?? 'Member',
+      }))
+      setMembers(ms)
+      const rest = ms.filter((m) => m.user_id !== user.id)
+      if (rest.length > 0) {
+        setLeaveTo(rest[0].user_id)
+        setPassTo(rest[0].user_id)
       }
     }
     load()
@@ -275,8 +312,103 @@ export default function GroupSettings({ group, onGroupChanged }: Props) {
     onGroupChanged()
   }
 
+        async function leaveGroup() {
+    if (!supabase) return
+    setLeaveError('')
+    if (isAdmin && others.length > 0) {
+      // Admin leaves: pass admin first (longest-standing member is
+      // pre-selected), then remove the old admin's membership.
+      const next = others.find((m) => m.user_id === leaveTo) ?? others[0]
+      if (
+        !window.confirm(
+          `Leave ${group.name} and pass admin to ${next.display_name}? You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.`,
+        )
+      ) {
+        return
+      }
+      setBusy(true)
+      const { error: tError } = await supabase.rpc('transfer_admin', {
+        p_group_id: group.id,
+        p_new_admin_id: next.user_id,
+      })
+      if (tError) {
+        setLeaveError(tError.message)
+        setBusy(false)
+        return
+      }
+    } else if (isAdmin) {
+      // Sole member: leaving closes the group for good instead.
+      if (
+        !window.confirm(
+          `You’re the only member. Leaving closes ${group.name} for good — members keep their profiles and history, but nothing new can be added. Leave?`,
+        )
+      ) {
+        return
+      }
+      setBusy(true)
+      const { error: cError } = await supabase
+        .from('groups')
+        .update({ status: 'closed' })
+        .eq('id', group.id)
+      if (cError) {
+        setLeaveError(cError.message)
+        setBusy(false)
+        return
+      }
+    } else {
+      if (
+        !window.confirm(
+          `Leave ${group.name}? You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.`,
+        )
+      ) {
+        return
+      }
+      setBusy(true)
+    }
+    // Self-delete is allowed by the "members deletable by self or admin"
+    // policy — no migration needed.
+    const { error: dError } = await supabase
+      .from('group_members')
+      .delete()
+      .eq('group_id', group.id)
+      .eq('user_id', user.id)
+    setBusy(false)
+    if (dError) {
+      setLeaveError(dError.message)
+      return
+    }
+    onLeft()
+  }
+
+  async function passAdmin() {
+    if (!supabase || !isAdmin || others.length === 0) return
+    const next = others.find((m) => m.user_id === passTo) ?? others[0]
+    if (
+      !window.confirm(
+        `Pass admin of ${group.name} to ${next.display_name}? You’ll stay a member, but ${next.display_name} will run the group.`,
+      )
+    ) {
+      return
+    }
+    setPassError('')
+    setPassNotice('')
+    setBusy(true)
+    const { error } = await supabase.rpc('transfer_admin', {
+      p_group_id: group.id,
+      p_new_admin_id: next.user_id,
+    })
+    setBusy(false)
+    if (error) {
+      setPassError(error.message)
+      return
+    }
+    setPassNotice(`Admin passed to ${next.display_name}.`)
+    onGroupChanged()
+  }
+
   return (
     <div>
+      {isAdmin && (
       <div className="card">
         <h2>Invite link</h2>
         <p className="small muted" style={{ margin: '0 0 8px' }}>
@@ -299,7 +431,9 @@ export default function GroupSettings({ group, onGroupChanged }: Props) {
           Invite code (for manual entry): <strong>{group.invite_code}</strong>
         </p>
       </div>
+      )}
 
+      {isAdmin && (
       <div className="card">
         <h2>Group settings</h2>
         <form onSubmit={save}>
@@ -430,8 +564,9 @@ export default function GroupSettings({ group, onGroupChanged }: Props) {
           </button>
         </form>
       </div>
+      )}
 
-      {isClosed ? (
+      {isAdmin && (isClosed ? (
         <div className="card">
           <h2>Group closed</h2>
           <p style={{ margin: 0 }}>
@@ -583,7 +718,75 @@ export default function GroupSettings({ group, onGroupChanged }: Props) {
             off. Close for good: nothing new can be added.
           </p>
         </div>
+      ))}
+
+      {isAdmin && others.length > 0 && (
+        <div className="card">
+          <h2>Pass admin to…</h2>
+          <p className="small muted" style={{ margin: '0 0 8px' }}>
+            Hand the group to another member. You stay a member — they run
+            the group from then on.
+          </p>
+          {passError && <div className="error">{passError}</div>}
+          {passNotice && <div className="notice">{passNotice}</div>}
+          <label htmlFor="pass-admin">New admin</label>
+          <select
+            id="pass-admin"
+            value={passTo}
+            onChange={(e) => setPassTo(e.target.value)}
+          >
+            {others.map((m) => (
+              <option key={m.user_id} value={m.user_id}>
+                {m.display_name}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            disabled={busy}
+            onClick={() => void passAdmin()}
+          >
+            {busy ? 'Passing…' : 'Pass admin'}
+          </button>
+        </div>
       )}
+
+      <div className="card">
+        <h2>Leave group</h2>
+        <p className="small muted" style={{ margin: '0 0 8px' }}>
+          {isAdmin
+            ? others.length > 0
+              ? 'Leaving passes admin on first — the longest-standing member is pre-selected, but you can pick anyone.'
+              : 'You’re the only member — leaving closes the group for good.'
+            : 'You’ll stop appearing in this group. Your profile, weigh-ins and check-ins stay on your profile.'}
+        </p>
+        {leaveError && <div className="error">{leaveError}</div>}
+        {isAdmin && others.length > 0 && (
+          <>
+            <label htmlFor="leave-to">New admin</label>
+            <select
+              id="leave-to"
+              value={leaveTo}
+              onChange={(e) => setLeaveTo(e.target.value)}
+            >
+              {others.map((m) => (
+                <option key={m.user_id} value={m.user_id}>
+                  {m.display_name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        <button
+          className="btn btn-secondary"
+          type="button"
+          disabled={busy}
+          onClick={() => void leaveGroup()}
+        >
+          {busy ? 'Leaving…' : 'Leave group'}
+        </button>
+      </div>
     </div>
   )
 }

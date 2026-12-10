@@ -20,12 +20,13 @@ class Api(val supa: Supa) {
         }
     }
 
-    fun updateProfile(name: String, heightCm: Double?, goalKg: Double?, unitPref: String): Res<Unit> {
+    fun updateProfile(name: String, heightCm: Double?, goalKg: Double?, unitPref: String, glp1Medication: String? = null): Res<Unit> {
         val body = JSONObject()
             .put("display_name", name)
             .put("height_cm", if (heightCm == null) JSONObject.NULL else heightCm)
             .put("goal_weight_kg", if (goalKg == null) JSONObject.NULL else goalKg)
             .put("unit_pref", unitPref)
+            .put("glp1_medication", if (glp1Medication == null) JSONObject.NULL else glp1Medication)
         return when (val r = supa.rest("PATCH", "profiles", "id=${supa.eq(uid)}", body.toString())) {
             is Res.Ok -> Res.Ok(Unit)
             is Res.Err -> Res.Err(r.msg)
@@ -294,6 +295,22 @@ class Api(val supa: Supa) {
     fun removeMember(groupId: String, memberUserId: String): Res<Unit> {
         return when (val r = supa.rest("DELETE", "group_members",
             "group_id=${supa.eq(groupId)}&user_id=${supa.eq(memberUserId)}")) {
+            is Res.Ok -> Res.Ok(Unit)
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
+    /** Leave a group: delete my own membership row. The DB policy
+     * ("members deletable by self or admin") already allows self-delete. */
+    fun leaveGroup(groupId: String): Res<Unit> = removeMember(groupId, uid)
+
+    /** Pass admin to another member (010 transfer_admin RPC). The caller
+     * must be the current admin and the new admin must be a member. */
+    fun transferAdmin(groupId: String, newAdminId: String): Res<Unit> {
+        val params = JSONObject()
+            .put("p_group_id", groupId)
+            .put("p_new_admin_id", newAdminId)
+        return when (val r = supa.rpc("transfer_admin", params)) {
             is Res.Ok -> Res.Ok(Unit)
             is Res.Err -> Res.Err(r.msg)
         }

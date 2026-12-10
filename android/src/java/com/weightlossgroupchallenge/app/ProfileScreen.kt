@@ -141,6 +141,9 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 nameTv.setTypeface(null, android.graphics.Typeface.BOLD)
                 nameTv.setTextColor(Theme.text)
                 nameCol.addView(nameTv)
+                if (p.glp1Medication != null) {
+                    nameCol.addView(act.sub("On ${p.glp1Medication}", 14f))
+                }
                 val liveBadges = ArrayList<TextView>()
                 if (lastCi != null && isLiveCheckIn(lastCi.checkedInAt)) {
                     val b = act.badge("${activityEmoji(lastCi.activity)} ${activityLabel(lastCi.activity)} · ${timeAgo(lastCi.checkedInAt)}", true)
@@ -483,6 +486,20 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 })
                 card.addView(goalLabel)
                 card.addView(goalInput)
+                // GLP-1 / fat-loss peptide (011): label only, optional.
+                card.addView(act.label("GLP-1 / fat-loss peptide (optional)"))
+                val glp1Options = listOf("None — not on one", "Ozempic", "Wegovy", "Mounjaro", "Zepbound", "Rybelsus", "Other GLP-1", "Other fat-loss peptide")
+                var glp1State: String? = p.glp1Medication
+                val glp1Spinner = android.widget.Spinner(act)
+                val glp1Adapter = android.widget.ArrayAdapter<String>(act, android.R.layout.simple_spinner_item, glp1Options)
+                glp1Adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                glp1Spinner.adapter = glp1Adapter
+                glp1Spinner.setSelection(if (glp1State == null) 0 else glp1Options.indexOf(glp1State).coerceAtLeast(0))
+                glp1Spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(parent: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) { glp1State = if (pos == 0) null else glp1Options[pos] }
+                    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                }
+                card.addView(glp1Spinner)
                 val saveBtn = act.primaryBtn("Save profile") {}
                 card.addView(saveBtn)
                 saveBtn.setOnClickListener {
@@ -514,7 +531,7 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     bg {
                         val goalKg = if (goal == null) null else Math.round(displayToKg(goal, unitPrefState) * 100) / 100.0
                         val heightRounded = if (height == null) null else Math.round(height * 10) / 10.0
-                        when (val r = act.api.updateProfile(name, heightRounded, goalKg, unitPrefState)) {
+                        when (val r = act.api.updateProfile(name, heightRounded, goalKg, unitPrefState, glp1State)) {
                             is Res.Ok -> ui {
                                 saveBtn.isEnabled = true
                                 notice.showNotice("Profile saved.")

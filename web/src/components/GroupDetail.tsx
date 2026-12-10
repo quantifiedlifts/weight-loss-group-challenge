@@ -21,14 +21,14 @@ interface Props {
 
 type Tab = 'home' | 'weighin' | 'feed' | 'measure' | 'pot' | 'members' | 'settings'
 
-const TABS: { id: Tab; label: string; adminOnly?: boolean }[] = [
+const TABS: { id: Tab; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'weighin', label: 'Weigh In' },
   { id: 'feed', label: 'Feed' },
   { id: 'measure', label: 'Measure' },
   { id: 'pot', label: 'Pot' },
   { id: 'members', label: 'Members' },
-  { id: 'settings', label: 'Settings', adminOnly: true },
+  { id: 'settings', label: 'Settings' },
 ]
 
 /**
@@ -108,7 +108,6 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
   // Closed groups are read-only: leaderboard + members only.
   // Support groups have no pot.
   const visibleTabs = TABS.filter((t) => {
-    if (t.adminOnly && !isAdmin) return false
     if (isClosed && t.id !== 'home' && t.id !== 'members') return false
     if (isSupport && t.id === 'pot') return false
     return true
@@ -201,11 +200,13 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
           onMembersChanged={() => void loadMembers()}
         />
       )}
-      {tab === 'settings' && isAdmin && (
+      {tab === 'settings' && (
         <GroupSettings
           key="settings"
           group={group}
           user={user}
+          isAdmin={isAdmin}
+          onLeft={onBack}
           onGroupChanged={() => {
             void loadGroup()
             void loadMembers()

@@ -50,8 +50,21 @@ export interface Profile {
   goal_weight_kg: number | null
   unit_pref: UnitPref
   follow_code: string | null
+  /** GLP-1 / fat-loss peptide label (011). NULL = not on one. Label only — never a dose. */
+  glp1_medication: string | null
   created_at: string
 }
+
+/** GLP-1 / fat-loss peptide options (011). Stored value is the label. */
+export const GLP1_OPTIONS = [
+  'Ozempic',
+  'Wegovy',
+  'Mounjaro',
+  'Zepbound',
+  'Rybelsus',
+  'Other GLP-1',
+  'Other fat-loss peptide',
+] as const
 
 /** One follow row (008): accept-first — pending until the followed
  * person accepts. */
@@ -69,6 +82,7 @@ export interface LeaderboardEntry {
   user_id: string
   display_name: string
   avatar_url: string | null
+  glp1_medication: string | null
   start_weight_kg: number | null
   latest_weight_kg: number | null
   lost_kg: number | null

@@ -112,6 +112,7 @@ function FollowRow({
               · goal −{(((d.first.weight_kg - p.goal_weight_kg) / d.first.weight_kg) * 100).toFixed(1)}%
             </span>
           )}
+          {p.glp1_medication && <span> · On {p.glp1_medication}</span>}
         </div>
         {d.first != null && (
           <div className="leader-sub">

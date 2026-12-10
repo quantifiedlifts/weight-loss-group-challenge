@@ -9,7 +9,7 @@ import type {
   Profile,
   UnitPref,
 } from '../lib/types'
-import { ACTIVITY_EMOJI, ACTIVITY_LABELS } from '../lib/types'
+import { ACTIVITY_EMOJI, ACTIVITY_LABELS, GLP1_OPTIONS } from '../lib/types'
 import { displayToKg, formatElapsedShort, formatWeight, isLiveCheckIn, kgToDisplay, timeAgo } from '../lib/units'
 import { formatDate } from '../lib/dates'
 import {
@@ -58,6 +58,7 @@ export default function ProfileScreen({ user }: { user: User }) {
   const [heightIn, setHeightIn] = useState('')
   const [goalWeight, setGoalWeight] = useState('')
   const [unitPref, setUnitPref] = useState<UnitPref>('lbs')
+  const [glp1, setGlp1] = useState('')
   const [groupGoals, setGroupGoals] = useState<{ group: Group; entry: LeaderboardEntry }[]>([])
   const [soloFirst, setSoloFirst] = useState<SoloMeasurement | null>(null)
   const [soloLatest, setSoloLatest] = useState<SoloMeasurement | null>(null)
@@ -154,6 +155,7 @@ export default function ProfileScreen({ user }: { user: User }) {
     }
     setGoalWeight(p.goal_weight_kg != null ? String(kgToDisplay(p.goal_weight_kg, p.unit_pref)) : '')
     setUnitPref(p.unit_pref)
+    setGlp1(p.glp1_medication ?? '')
 
     const { data: groups } = await supabase.from('groups').select('*').order('start_date')
     const { data: entries } = await supabase
@@ -321,6 +323,7 @@ export default function ProfileScreen({ user }: { user: User }) {
         goal_weight_kg:
           goal == null ? null : Math.round(displayToKg(goal, unitPref) * 100) / 100,
         unit_pref: unitPref,
+        glp1_medication: glp1 || null,
       })
       .eq('id', user.id)
     setBusy(false)
@@ -439,6 +442,11 @@ export default function ProfileScreen({ user }: { user: User }) {
           />
           <div style={{ minWidth: 0 }}>
             <h2 className="profile-name">{displayName || profile.display_name}</h2>
+            {profile.glp1_medication && (
+              <div style={{ marginTop: 4 }}>
+                <span className="badge">On {profile.glp1_medication}</span>
+              </div>
+            )}
             {(liveCheckIn || openFast) && (
               <div className="live-strip">
                 {liveCheckIn && lastCheckIn && (
@@ -744,6 +752,20 @@ export default function ProfileScreen({ user }: { user: User }) {
             onChange={(e) => setGoalWeight(e.target.value)}
             placeholder="Leave empty if you haven’t set one"
           />
+
+          <label htmlFor="profile-glp1">GLP-1 / fat-loss peptide (optional)</label>
+          <select
+            id="profile-glp1"
+            value={glp1}
+            onChange={(e) => setGlp1(e.target.value)}
+          >
+            <option value="">None — not on one</option>
+            {GLP1_OPTIONS.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
 
           <button className="btn" type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Save profile'}

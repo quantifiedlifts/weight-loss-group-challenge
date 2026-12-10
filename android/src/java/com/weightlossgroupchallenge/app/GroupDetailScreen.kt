@@ -234,12 +234,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         statusByUser: Map<String, MemberStatus>, weighedIn: Set<String>, unitPref: String
     ) {
         val metric = g.rankingMetric
-        val sorted = entries.sortedWith(compareBy<LeaderboardEntry> {
-            val v = if (metric == "percent") it.percentLost else it.lostKg
-            if (v == null) 1 else 0
-        }.thenByDescending {
-            if (metric == "percent") it.percentLost else it.lostKg
-        })
+        val sorted = sortLeaderboard(entries, metric)
+        val leader = leaderEntry(sorted)
         if (sorted.isEmpty()) {
             parent.addView(act.sub("No members yet."))
             return
@@ -272,6 +268,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 sub1.append(" · $sign${String.format("%.1f", kotlin.math.abs(total))} $unitPref total")
             }
             if (entry.latestWeightKg != null) sub1.append(" · now ${formatWeight(entry.latestWeightKg, unitPref)}")
+            formatLbsBack(entry, leader, metric, unitPref)?.let { sub1.append(" · $it") }
             if (entry.goalPercent != null) {
                 sub1.append(" · goal −${String.format("%.1f", entry.goalPercent)}%")
                 if (entry.progressToGoal != null && entry.percentLost != null) {
@@ -289,6 +286,19 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             if (missed) sub2.append(" · missed this period")
             main.addView(act.sub(sub2.toString(), 13f))
             statusBadges(statusByUser[entry.userId])?.let { main.addView(it) }
+            // Race to the finish line: progress from start weight toward
+            // goal weight, with a FINISH marker at the goal end. The rank
+            // list stays — this is the same board read as a race.
+            if (entry.goalPercent != null && entry.progressToGoal != null && entry.startWeightKg != null) {
+                val goalKg = entry.startWeightKg * (1 - entry.goalPercent / 100)
+                val raceLabel = act.row()
+                val startTv = act.sub("Start ${formatWeight(entry.startWeightKg, unitPref)}", 13f)
+                startTv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                raceLabel.addView(startTv)
+                raceLabel.addView(act.sub("🏁 FINISH ${formatWeight(goalKg, unitPref)}", 13f))
+                main.addView(raceLabel)
+                main.addView(act.progressBar(entry.progressToGoal.toFloat(), 10))
+            }
             row.addView(main)
             if (g.winnerId == entry.userId) row.addView(act.badge("Winner", true))
             parent.addView(row)
@@ -370,6 +380,15 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     rankRow.addView(rankSub)
                     rankCard.addView(rankRow)
                     contentCol.addView(rankCard)
+                }
+
+                act.supa.userId?.let { uid ->
+                    buddyText(entries, uid, g.rankingMetric, unitPref)?.let { buddy ->
+                        val buddyCard = act.card()
+                        buddyCard.addView(act.title("Your buddy", 17f))
+                        buddyCard.addView(act.body(buddy, 15f))
+                        contentCol.addView(buddyCard)
+                    }
                 }
 
                 val lbCard = act.card()
@@ -636,7 +655,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         val kind: String, val id: String, val at: String, val name: String,
         val weightKg: Double? = null, val activity: String? = null,
         val gymName: String? = null, val customLabel: String? = null,
-        val checkInId: String? = null
+        val checkInId: String? = null,
+        val weekResult: WeekResult? = null
     )
 
     private fun renderFeed(g: Group) {
@@ -668,6 +688,15 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             }
             if (membersRes is Res.Ok) {
                 for (m in membersRes.v) merged.add(FeedItem("joined", "j-${m.userId}", m.joinedAt, m.displayName))
+            }
+            // Weekly result cards (v1.0.25, Competish pattern): computed
+            // from profile weigh-ins on render — no new tables. Only weeks
+            // with actual weigh-ins (and a computable change) get a card.
+            when (val r = act.api.profileWeighInsFeed(memberIds, g.startDate, 500)) {
+                is Res.Ok -> for (wr in computeWeekResults(r.v, g.startDate, unitPref)) {
+                    merged.add(FeedItem("week-result", "wr-${wr.week}", wr.at, "Week ${wr.week} results${if (wr.current) " so far" else ""}", weekResult = wr))
+                }
+                is Res.Err -> {}
             }
             merged.sortByDescending { it.at }
             val top = merged.take(30)
@@ -704,9 +733,17 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                         "fast-start" -> "⏱️ ${item.name} started a fast"
                         "fast-end" -> "⏱️ ${item.name} ended a fast"
                         "joined" -> "👋 ${item.name} joined the group"
+                        "week-result" -> null
                         else -> item.name
                     }
-                    main.addView(act.body(text, 15f))
+                    if (item.kind == "week-result" && item.weekResult != null) {
+                        val wr = item.weekResult
+                        main.addView(act.body("🏆 ${item.name}", 15f, true))
+                        if (wr.biggestLine != null) main.addView(act.body(wr.biggestLine, 14f))
+                        for (line in wr.lines) main.addView(act.sub(line, 13f))
+                    } else if (text != null) {
+                        main.addView(act.body(text, 15f))
+                    }
                     main.addView(act.sub(timeAgo(item.at), 13f))
                     row.addView(main)
                     if (item.kind == "check-in" && item.checkInId != null) {

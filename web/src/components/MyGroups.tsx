@@ -6,6 +6,7 @@ import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
 import { formatDate, nextWeighInDue } from '../lib/dates'
 import { FollowByCode, FollowingList } from './Following'
 import IosInstallBanner from './IosInstallBanner'
+import WeighInBox from './WeighInBox'
 import Avatar from './Avatar'
 
 interface Props {
@@ -143,6 +144,9 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup, onJoinByLin
   return (
     <div>
       <IosInstallBanner />
+      {/* Weigh-in box sits above the group list; the list order below
+          is unchanged — My groups first, then Join / Create / Follow. */}
+      <WeighInBox user={user} />
       <h2 style={{ fontSize: 18, margin: '4px 0 12px' }}>
         My groups{groups.length > 0 ? ` (${groups.length})` : ''}
       </h2>

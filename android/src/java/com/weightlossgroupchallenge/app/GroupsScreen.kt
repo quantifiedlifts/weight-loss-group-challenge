@@ -18,10 +18,59 @@ class GroupsScreen(private val act: MainActivity) : Screen {
     private lateinit var followingCol: LinearLayout
     private lateinit var followingErr: TextView
     private lateinit var followingLoading: TextView
+    // Weigh-in box (v1.0.25): today's weight, above the group list.
+    private lateinit var weighInState: TextView
+    private lateinit var weighInInput: android.widget.EditText
+    private lateinit var weighInBtn: android.widget.Button
+    private lateinit var weighInErr: TextView
 
     override fun view(): View {
         if (root != null) return root!!
         val col = act.column()
+
+        // Weigh-in box (v1.0.25, FatMasters pattern): the daily action is
+        // the first thing on the home screen, above the group list. It logs
+        // through the exact same solo weigh-in path as the profile (one per
+        // day, same table) — there is no second weigh-in store. The group
+        // list order below is unchanged: My groups first.
+        val weighInCard = act.card()
+        weighInCard.addView(act.title("Today's weigh-in", 18f))
+        weighInState = act.sub("Loading…")
+        weighInCard.addView(weighInState)
+        val wRow = act.row()
+        weighInInput = act.input("Weight", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        weighInInput.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        wRow.addView(weighInInput)
+        weighInBtn = act.primaryBtn("Log weight") {}
+        wRow.addView(weighInBtn)
+        weighInCard.addView(wRow)
+        weighInErr = act.errorBox()
+        weighInCard.addView(weighInErr)
+        col.addView(weighInCard)
+
+        weighInBtn.setOnClickListener {
+            val n = weighInInput.text.toString().trim().toDoubleOrNull()
+            if (n == null || n <= 0) {
+                weighInErr.showError("Enter a weight above 0.")
+                return@setOnClickListener
+            }
+            weighInErr.hideBox()
+            weighInBtn.isEnabled = false
+            bg {
+                val unitPref = act.profile?.unitPref ?: "lbs"
+                when (val r = act.api.submitWeighIn(displayToKg(n, unitPref))) {
+                    is Res.Ok -> ui {
+                        weighInBtn.isEnabled = true
+                        weighInInput.setText("")
+                        loadWeighInBox()
+                    }
+                    is Res.Err -> ui {
+                        weighInBtn.isEnabled = true
+                        weighInErr.showError(if (r.msg.contains("duplicate", ignoreCase = true)) "Already logged today." else r.msg)
+                    }
+                }
+            }
+        }
 
         // My groups first — the groups you're in are what you open most.
         groupsTitle = act.title("My groups", 18f)
@@ -175,6 +224,30 @@ class GroupsScreen(private val act: MainActivity) : Screen {
     override fun onShow() {
         load()
         loadFollowing()
+        loadWeighInBox()
+    }
+
+    /** Weigh-in box state: today's weight if logged, else the log form. */
+    private fun loadWeighInBox() {
+        if (!::weighInState.isInitialized) return
+        bg {
+            val unitPref = act.profile?.unitPref ?: "lbs"
+            val today = todayISO()
+            val ws = act.api.soloWeighIns()
+            val todays = if (ws is Res.Ok) ws.v.firstOrNull { it.weighedOn == today } else null
+            ui {
+                weighInInput.hint = "Weight ($unitPref)"
+                if (todays != null) {
+                    weighInState.text = "${formatWeight(todays.weightKg, unitPref)} ✓ — logged in your solo log, counts in every group you're in."
+                    weighInInput.visibility = View.GONE
+                    weighInBtn.visibility = View.GONE
+                } else {
+                    weighInState.text = "Log today's weight — it counts in every group you're in."
+                    weighInInput.visibility = View.VISIBLE
+                    weighInBtn.visibility = View.VISIBLE
+                }
+            }
+        }
     }
 
     override fun refreshDisplay() {

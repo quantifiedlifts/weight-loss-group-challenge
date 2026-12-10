@@ -153,7 +153,7 @@ export default function ProfileScreen({ user }: { user: User }) {
       setHeightFt('')
       setHeightIn('')
     }
-    setGoalWeight(p.goal_weight_kg != null ? String(kgToDisplay(p.goal_weight_kg, p.unit_pref)) : '')
+    setGoalWeight(p.goal_weight_kg != null ? kgToDisplay(p.goal_weight_kg, p.unit_pref).toFixed(1) : '')
     setUnitPref(p.unit_pref)
     setGlp1(p.glp1_medication ?? '')
 

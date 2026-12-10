@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import type { CheckInActivity, Fast, Group, GroupMember, ProfileCheckIn, ProfileWeighIn } from '../lib/types'
 import { ACTIVITY_EMOJI, ACTIVITY_LABELS } from '../lib/types'
 import { formatWeight, timeAgo } from '../lib/units'
+import { computeWeekResults, type WeekResult } from '../lib/race'
 
 interface Props {
   group: Group
@@ -32,6 +33,12 @@ type FeedItem =
   | { kind: 'fast-start'; id: string; at: string; name: string }
   | { kind: 'fast-end'; id: string; at: string; name: string }
   | { kind: 'joined'; id: string; at: string; name: string }
+  | {
+      kind: 'week-result'
+      id: string
+      at: string
+      result: WeekResult
+    }
 
 const FEED_LIMIT = 30
 
@@ -144,6 +151,37 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
       })
     }
 
+    // Weekly result cards (v1.0.25, Competish pattern): computed from
+    // profile weigh-ins on render — no new tables, no migration. Only
+    // weeks with actual weigh-ins (and a computable change) get a card.
+    if (memberIds.length > 0) {
+      const { data: allWeighIns } = await supabase
+        .from('solo_weigh_ins')
+        .select('id, user_id, weighed_on, weight_kg, recorded_at, profiles(display_name)')
+        .in('user_id', memberIds)
+        .gte('weighed_on', group.start_date)
+        .order('weighed_on', { ascending: true })
+        .limit(500)
+      const weekRows = ((allWeighIns ?? []) as unknown as (ProfileWeighIn & {
+        profiles: { display_name: string } | null
+      })[]).map((w) => ({
+        user_id: w.user_id,
+        weighed_on: w.weighed_on,
+        weight_kg: w.weight_kg,
+        recorded_at: w.recorded_at,
+        display_name: w.profiles?.display_name ?? null,
+      }))
+      const unit: 'lbs' | 'kg' = profileUnitPref === 'kg' ? 'kg' : 'lbs'
+      for (const result of computeWeekResults(weekRows, group.start_date, unit)) {
+        merged.push({
+          kind: 'week-result',
+          id: `wr-${result.week}`,
+          at: result.at,
+          result,
+        })
+      }
+    }
+
     merged.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     const top = merged.slice(0, FEED_LIMIT)
     setItems(top)
@@ -248,6 +286,22 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
             👋 <strong>{item.name}</strong> joined the group
           </>
         )
+      case 'week-result': {
+        const r = item.result
+        return (
+          <>
+            <strong>
+              🏆 Week {r.week} results{r.current ? ' so far' : ''}
+            </strong>
+            {r.biggestLine && <div>{r.biggestLine}</div>}
+            {r.lines.map((line) => (
+              <div key={line} className="sub">
+                {line}
+              </div>
+            ))}
+          </>
+        )
+      }
     }
   }
 

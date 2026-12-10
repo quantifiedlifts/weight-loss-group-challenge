@@ -8,6 +8,7 @@ import {
   isLiveCheckIn,
   timeAgo,
 } from '../lib/units'
+import { formatLbsBack, leaderEntry, sortLeaderboard } from '../lib/race'
 
 interface Props {
   group: Group
@@ -73,14 +74,8 @@ export default function Leaderboard({
   userId,
 }: Props) {
   const metric = group.ranking_metric
-  const sorted = [...entries].sort((a, b) => {
-    const av = metric === 'percent' ? a.percent_lost : a.lost_kg
-    const bv = metric === 'percent' ? b.percent_lost : b.lost_kg
-    if (av == null && bv == null) return 0
-    if (av == null) return 1
-    if (bv == null) return -1
-    return bv - av
-  })
+  const sorted = sortLeaderboard(entries, metric)
+  const leader = leaderEntry(sorted)
 
   if (sorted.length === 0) return <p className="muted">No members yet.</p>
 
@@ -128,6 +123,10 @@ export default function Leaderboard({
                 {entry.latest_weight_kg != null && (
                   <span> · now {formatWeight(entry.latest_weight_kg, unitPref)}</span>
                 )}
+                {(() => {
+                  const back = formatLbsBack(entry, leader, metric, unitPref)
+                  return back != null ? <span> · {back}</span> : null
+                })()}
                 {entry.goal_percent != null && (
                   <span>
                     {' '}
@@ -155,6 +154,36 @@ export default function Leaderboard({
                 {missed && <span> · missed this period</span>}
               </div>
               <StatusBadges status={statusByUser[entry.user_id]} />
+              {/* Race to the finish line: progress from start weight
+                  toward goal weight, with a FINISH marker at the goal end.
+                  The rank list above stays — this is the same board read
+                  as a race. */}
+              {entry.goal_percent != null &&
+                entry.progress_to_goal != null &&
+                entry.start_weight_kg != null && (
+                  <div className="goal-progress" style={{ marginTop: 8 }}>
+                    <div className="goal-label">
+                      <span>Start {formatWeight(entry.start_weight_kg, unitPref)}</span>
+                      <span>
+                        🏁 FINISH{' '}
+                        {formatWeight(
+                          entry.start_weight_kg * (1 - entry.goal_percent / 100),
+                          unitPref,
+                        )}
+                      </span>
+                    </div>
+                    <div className="progress-track">
+                      <div
+                        className="progress-fill"
+                        style={{
+                          width: `${Math.round(
+                            Math.min(1, Math.max(0, entry.progress_to_goal)) * 100,
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
             </div>
           </div>
         )

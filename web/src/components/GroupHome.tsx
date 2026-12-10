@@ -10,6 +10,7 @@ import type {
 } from '../lib/types'
 import { currentPeriodStart, formatDate, nextWeighInDue, periodLabel, toISODate } from '../lib/dates'
 import { formatMoney } from '../lib/units'
+import { buddyText } from '../lib/race'
 import Leaderboard from './Leaderboard'
 import CheckInButtons from './CheckInButtons'
 
@@ -150,6 +151,16 @@ export default function GroupHome({ group, user, profile }: Props) {
           </div>
         </div>
       )}
+
+      {(() => {
+        const buddy = buddyText(entries, user.id, group.ranking_metric, unitPref)
+        return buddy != null ? (
+          <div className="card">
+            <h2>Your buddy</h2>
+            <p style={{ margin: 0 }}>{buddy}</p>
+          </div>
+        ) : null
+      })()}
 
       <div className="card">
         <h2>Leaderboard</h2>

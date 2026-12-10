@@ -98,7 +98,7 @@ export default function WeighInBox({ user }: { user: User }) {
               style={{ flex: '1 1 0', minWidth: 130 }}
               aria-label="Today's weight"
             />
-            <button className="btn" type="submit" disabled={busy} style={{ flex: '0 0 auto' }}>
+            <button className="btn" type="submit" disabled={busy} style={{ flex: '0 0 auto', width: 'auto' }}>
               {busy ? 'Logging…' : 'Log weight'}
             </button>
           </div>

@@ -138,6 +138,7 @@ header.app-header h1 span {
   display: flex;
   gap: 12px;
   align-items: center;
+  flex: none;
 }
 
 .gear-btn {
@@ -187,6 +188,7 @@ header.app-header h1 span {
   font-size: calc(15px * var(--fs, 1));
   cursor: pointer;
   padding: 4px 0;
+  white-space: nowrap;
 }
 
 .card {
@@ -523,6 +525,13 @@ textarea {
   .tab-btn {
     padding: 8px 9px;
     font-size: calc(13px * var(--fs, 1));
+  }
+  /* Header must fit a phone without "Sign out" wrapping to two lines. */
+  header.app-header h1 {
+    font-size: calc(18px * var(--fs, 1));
+  }
+  .header-actions {
+    gap: 8px;
   }
 }
 

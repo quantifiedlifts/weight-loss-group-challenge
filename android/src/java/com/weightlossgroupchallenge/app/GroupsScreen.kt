@@ -42,6 +42,15 @@ class GroupsScreen(private val act: MainActivity) : Screen {
         weighInInput.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         wRow.addView(weighInInput)
         weighInBtn = act.primaryBtn("Log weight") {}
+        // primaryBtn() is MATCH_PARENT width — inside this row it took the
+        // whole row and squeezed the input to nothing (v1.0.25 regression,
+        // same as the v1.0.22 gear bug). Force wrap-content, as in the
+        // v1.0.24 gear fix.
+        weighInBtn.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, 0, 0, 0) }
+        weighInBtn.minimumWidth = 0
         wRow.addView(weighInBtn)
         weighInCard.addView(wRow)
         weighInErr = act.errorBox()

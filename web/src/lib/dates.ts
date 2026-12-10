@@ -27,7 +27,9 @@ export function nextJan2(): string {
 }
 
 export function formatDate(iso: string): string {
-  return parseISODate(iso).toLocaleDateString(undefined, {
+  // Pinned to en-US so the web shows "Jan 2, 2027" like Android does,
+  // whatever the browser locale is (was: locale-dependent "2 Jan 2027").
+  return parseISODate(iso).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

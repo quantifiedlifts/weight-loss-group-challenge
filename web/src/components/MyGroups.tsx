@@ -95,7 +95,7 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup, onJoinByLin
       return
     }
     setCode('')
-    setJoinNotice('Joined. The group is in your list below.')
+    setJoinNotice('Joined. The group is in your list above.')
     await loadGroups()
   }
 
@@ -133,6 +133,63 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup, onJoinByLin
   return (
     <div>
       <IosInstallBanner />
+      <h2 style={{ fontSize: 18, margin: '4px 0 12px' }}>
+        My groups{groups.length > 0 ? ` (${groups.length})` : ''}
+      </h2>
+
+      {loading && <p className="muted">Loading your groups…</p>}
+      {error && <div className="error">{error}</div>}
+      {!loading && !error && groups.length === 0 && (
+        <div className="card empty">
+          You are not in any group yet.
+          <br />
+          Create one below, or join with an invite code.
+        </div>
+      )}
+
+      {groups.map((g) => (
+        <div
+          key={g.id}
+          className="list-row"
+          onClick={() => onOpenGroup(g.id)}
+          style={{ cursor: 'pointer' }}
+        >
+          <div className="row-title">{g.name}</div>
+          <div className="row-meta">
+            {g.kind === 'support'
+              ? `Started ${formatDate(g.start_date)} · No end date`
+              : `${formatDate(g.start_date)} – ${g.end_date ? formatDate(g.end_date) : 'no end date'}`}
+          </div>
+          <div>
+            <span className="badge">{g.status}</span>
+            <span className="badge">
+              {g.kind === 'support' ? 'Support group' : 'Competition'}
+            </span>
+            {g.kind === 'competition' && <span className="badge">{CADENCE_LABELS[g.cadence]}</span>}
+            <span className="badge">{RANKING_LABELS[g.ranking_metric]}</span>
+            {g.kind === 'competition' && g.buy_in_cents > 0 && (
+              <span className="badge">${(g.buy_in_cents / 100).toFixed(0)} buy-in</span>
+            )}
+          </div>
+          <div className="row-meta">
+            {rankFor(g)}
+            {g.status === 'closed'
+              ? ' · Closed'
+              : g.kind === 'support' || g.status === 'finished'
+                ? ' · Support mode — weigh in whenever'
+                : ` · Next weigh-in due ${formatDate(nextWeighInDue(g.start_date, g.end_date ?? g.start_date, g.cadence))}`}
+          </div>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            style={{ width: 'auto', marginTop: 12 }}
+            onClick={() => onOpenGroup(g.id)}
+          >
+            Go to group
+          </button>
+        </div>
+      ))}
+
       <div className="card">
         <h2>Join a group</h2>
         {joinError && <div className="error">{joinError}</div>}
@@ -176,50 +233,6 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup, onJoinByLin
 
       <FollowByCode user={user} />
       <FollowingList user={user} unitPref={unitPref} />
-
-      <h2 style={{ fontSize: 18, margin: '4px 0 12px' }}>
-        My groups{groups.length > 0 ? ` (${groups.length})` : ''}
-      </h2>
-
-      {loading && <p className="muted">Loading your groups…</p>}
-      {error && <div className="error">{error}</div>}
-      {!loading && !error && groups.length === 0 && (
-        <div className="card empty">
-          You are not in any group yet.
-          <br />
-          Create one above, or join with an invite code.
-        </div>
-      )}
-
-      {groups.map((g) => (
-        <button key={g.id} className="list-row" type="button" onClick={() => onOpenGroup(g.id)}>
-          <div className="row-title">{g.name}</div>
-          <div className="row-meta">
-            {g.kind === 'support'
-              ? `Started ${formatDate(g.start_date)} · No end date`
-              : `${formatDate(g.start_date)} – ${g.end_date ? formatDate(g.end_date) : 'no end date'}`}
-          </div>
-          <div>
-            <span className="badge">{g.status}</span>
-            <span className="badge">
-              {g.kind === 'support' ? 'Support group' : 'Competition'}
-            </span>
-            {g.kind === 'competition' && <span className="badge">{CADENCE_LABELS[g.cadence]}</span>}
-            <span className="badge">{RANKING_LABELS[g.ranking_metric]}</span>
-            {g.kind === 'competition' && g.buy_in_cents > 0 && (
-              <span className="badge">${(g.buy_in_cents / 100).toFixed(0)} buy-in</span>
-            )}
-          </div>
-          <div className="row-meta">
-            {rankFor(g)}
-            {g.status === 'closed'
-              ? ' · Closed'
-              : g.kind === 'support' || g.status === 'finished'
-                ? ' · Support mode — weigh in whenever'
-                : ` · Next weigh-in due ${formatDate(nextWeighInDue(g.start_date, g.end_date ?? g.start_date, g.cadence))}`}
-          </div>
-        </button>
-      ))}
     </div>
   )
 }

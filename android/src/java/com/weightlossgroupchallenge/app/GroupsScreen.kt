@@ -23,6 +23,17 @@ class GroupsScreen(private val act: MainActivity) : Screen {
         if (root != null) return root!!
         val col = act.column()
 
+        // My groups first — the groups you're in are what you open most.
+        groupsTitle = act.title("My groups", 18f)
+        col.addView(groupsTitle)
+        loading = act.sub("Loading your groups…")
+        col.addView(loading)
+        err = act.errorBox()
+        col.addView(err)
+        listCol = LinearLayout(act)
+        listCol.orientation = LinearLayout.VERTICAL
+        col.addView(listCol)
+
         // Join by invite code card
         val joinCard = act.card()
         joinCard.addView(act.title("Join a group", 18f))
@@ -57,7 +68,7 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                     is Res.Ok -> ui {
                         joinBtn.isEnabled = true
                         codeInput.setText("")
-                        joinNotice.showNotice("Joined. The group is in your list below.")
+                        joinNotice.showNotice("Joined. The group is in your list above.")
                         load()
                     }
                     is Res.Err -> ui { joinBtn.isEnabled = true; joinErr.showError(r.msg) }
@@ -150,16 +161,6 @@ class GroupsScreen(private val act: MainActivity) : Screen {
         followingCol = LinearLayout(act)
         followingCol.orientation = LinearLayout.VERTICAL
         col.addView(followingCol)
-
-        groupsTitle = act.title("My groups", 18f)
-        col.addView(groupsTitle)
-        loading = act.sub("Loading your groups…")
-        col.addView(loading)
-        err = act.errorBox()
-        col.addView(err)
-        listCol = LinearLayout(act)
-        listCol.orientation = LinearLayout.VERTICAL
-        col.addView(listCol)
 
         val scroll = act.scrollOf(col)
         root = scroll
@@ -292,7 +293,7 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                 if (groups.isEmpty()) {
                     val empty = act.card()
                     empty.addView(act.body("You are not in any group yet."))
-                    empty.addView(act.sub("Create one above, or join with an invite code."))
+                    empty.addView(act.sub("Create one below, or join with an invite code."))
                     listCol.addView(empty)
                     return@ui
                 }
@@ -326,6 +327,7 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                     }
                     card.addView(act.body(rankText, 15f, true))
                     card.addView(act.sub(dueText))
+                    card.addView(act.secondaryBtn("Go to group") { act.push(GroupDetailScreen(act, g.id)) })
                     card.setOnClickListener { act.push(GroupDetailScreen(act, g.id)) }
                     listCol.addView(card)
                 }

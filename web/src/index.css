@@ -539,6 +539,17 @@ textarea {
   display: none;
 }
 
+/* v1.0.29: the tab row scrolls, but the hidden scrollbar gave no cue that
+   more tabs sit off the right edge. Fade the edge on narrow screens, where
+   the 7 tabs overflow. Pure CSS cannot tell when the row is already scrolled
+   to the end, so the fade stays even then — subtle, and the tabs still work. */
+@media (max-width: 700px) {
+  .tabs {
+    -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+  }
+}
+
 .tab-btn {
   flex: 0 0 auto;
   background: var(--surface);

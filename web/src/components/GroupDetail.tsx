@@ -210,7 +210,7 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
       </div>
 
       {tab === 'home' && (
-        <GroupHome group={group} user={user} profile={profile} isAdmin={isAdmin} onLeft={onBack} />
+        <GroupHome group={group} user={user} profile={profile} isAdmin={isAdmin} onLeft={onBack} onGoToPot={() => setTab('pot')} />
       )}
       {tab === 'weighin' && (
         <WeighIn key="weighin" group={group} user={user} profile={profile} />

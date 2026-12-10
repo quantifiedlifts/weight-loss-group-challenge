@@ -3,7 +3,9 @@ package com.weightlossgroupchallenge.app
 import android.graphics.Color
 import android.text.InputType
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -16,6 +18,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
     private var root: View? = null
     private lateinit var col: LinearLayout
     private lateinit var tabRow: LinearLayout
+    private var tabScroll: HorizontalScrollView? = null
     private lateinit var contentCol: LinearLayout
     private lateinit var loading: TextView
     private lateinit var err: TextView
@@ -43,8 +46,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         col.addView(loading)
         err = act.errorBox()
         col.addView(err)
-        tabRow = act.row()
-        col.addView(tabRow)
+        newTabRow()
         contentCol = LinearLayout(act)
         contentCol.orientation = LinearLayout.VERTICAL
         col.addView(contentCol)
@@ -157,12 +159,33 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         if (g.status == "closed") {
             col.addView(act.sub("This group is closed. Members keep their profiles and history, but nothing new can be added."))
         }
-        tabRow = act.row()
-        col.addView(tabRow)
+        newTabRow()
         contentCol = LinearLayout(act)
         contentCol.orientation = LinearLayout.VERTICAL
         col.addView(contentCol)
         renderTabs()
+    }
+
+    // v1.0.29: the tab row is wider than a phone screen (7 tabs), and as a
+    // plain LinearLayout the overflow tabs (Pot, Members, Settings) were
+    // clipped off the edge with no way to reach them — swiping did nothing.
+    // Wrap it in a HorizontalScrollView. The row must be WRAP_CONTENT wide
+    // inside the scroll view, or it sizes to the screen and stays clipped.
+    private fun newTabRow() {
+        tabRow = act.row()
+        tabRow.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        val scroll = HorizontalScrollView(act)
+        scroll.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        scroll.isHorizontalScrollBarEnabled = false
+        scroll.addView(tabRow)
+        tabScroll = scroll
+        col.addView(scroll)
     }
 
     private fun renderTabs() {
@@ -176,6 +199,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 !(it.first == "settings" && !isAdmin())
         }
         if (visible.none { it.first == tab }) tab = "home"
+        var selectedBtn: Button? = null
         for ((id, label) in visible) {
             val b = Button(act)
             b.text = label
@@ -196,7 +220,14 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             lp.setMargins(0, 0, act.dp(6), act.dp(8))
             b.layoutParams = lp
             b.setOnClickListener { tab = id; renderTabs(); renderTab() }
+            if (id == tab) selectedBtn = b
             tabRow.addView(b)
+        }
+        // Keep the selected tab visible: jumping to Pot via the Home
+        // "Mark who paid" button switches content, but without this the
+        // highlighted tab itself stays scrolled off-screen.
+        selectedBtn?.let { sel ->
+            sel.post { tabScroll?.smoothScrollTo(maxOf(0, sel.left - act.dp(16)), 0) }
         }
     }
 
@@ -415,6 +446,15 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     potCard.addView(act.title("Pot", 17f))
                     potCard.addView(act.body(formatMoney(g.buyInCents * paidCount), 24f, true))
                     potCard.addView(act.sub("in the pot · $paidCount of ${entries.size} paid"))
+                    // v1.0.29: admin shortcut to the Mark paid list. The Pot
+                    // tab sits off the right edge of the tab row, and this
+                    // card itself had no way to reach it. Full-width button
+                    // on its own line in the vertical card — same pattern as
+                    // the Leave group button — so it cannot squeeze the total.
+                    if (isAdmin()) {
+                        val markBtn = act.secondaryBtn("Mark who paid") { tab = "pot"; renderTabs(); renderTab() }
+                        potCard.addView(markBtn)
+                    }
                     potCard.addView(act.sub("The app only tracks who paid — money moves to the admin's account outside the app."))
                     contentCol.addView(potCard)
                 }

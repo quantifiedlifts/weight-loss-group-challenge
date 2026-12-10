@@ -20,10 +20,11 @@ interface Props {
   profile: Profile | null
   isAdmin: boolean
   onLeft: () => void
+  onGoToPot: () => void
 }
 
 /** Group Home (plan §8): due banner, your rank, pot summary, check-ins, leaderboard. */
-export default function GroupHome({ group, user, profile, isAdmin, onLeft }: Props) {
+export default function GroupHome({ group, user, profile, isAdmin, onLeft, onGoToPot }: Props) {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([])
   const [statusByUser, setStatusByUser] = useState<Record<string, MemberStatus>>({})
   const [weighedIn, setWeighedIn] = useState<Set<string>>(new Set())
@@ -215,6 +216,20 @@ export default function GroupHome({ group, user, profile, isAdmin, onLeft }: Pro
             <strong>{formatMoney(potTotal)}</strong> in the pot · {paidCount} of{' '}
             {memberCount} paid
           </p>
+          {/* v1.0.29: admin shortcut to the Mark paid list. The Pot tab sits
+              off the right edge of the tab row, and this card itself had no
+              way to reach it. Direct child of the vertical card — same
+              pattern as the Leave group button below — so it cannot
+              squeeze the total. */}
+          {isAdmin && (
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={onGoToPot}
+            >
+              Mark who paid
+            </button>
+          )}
           <p className="small muted" style={{ margin: '8px 0 0' }}>
             The app only tracks who paid — money moves to the admin&apos;s account
             outside the app.

@@ -23,10 +23,14 @@ type View =
   | { name: 'profile' }
   | { name: 'join'; token: string }
 
-/** Deep link: /join/<invite-token> (plan §6c). */
+/** Deep link: /join/<invite-token> (plan §6c). Group pages are also
+ * addressable: /group/<id> so a refresh restores the group instead of
+ * dropping back to the groups list. */
 function initialView(): View {
   const m = window.location.pathname.match(/^\/join\/([A-Za-z0-9]+)\/?$/)
   if (m) return { name: 'join', token: m[1] }
+  const g = window.location.pathname.match(/^\/group\/([A-Za-z0-9-]+)\/?$/)
+  if (g) return { name: 'group', groupId: g[1] }
   return { name: 'landing' }
 }
 
@@ -237,7 +241,7 @@ export default function App() {
           token={view.token}
           session={session}
           onJoined={(groupId) => {
-            window.history.replaceState(null, '', '/')
+            window.history.replaceState(null, '', `/group/${groupId}`)
             setView({ name: 'group', groupId })
           }}
           onBack={goGroups}
@@ -269,18 +273,21 @@ export default function App() {
         )
       ) : view.name === 'create' ? (
         <CreateGroup
-          onCreated={(groupId) => setView({ name: 'group', groupId })}
+          onCreated={(groupId) => {
+            window.history.replaceState(null, '', `/group/${groupId}`)
+            setView({ name: 'group', groupId })
+          }}
           onCancel={() => setView({ name: 'groups' })}
         />
       ) : view.name === 'group' ? (
         <GroupDetail
           user={session.user}
           groupId={view.groupId}
-          onBack={() => setView({ name: 'groups' })}
+          onBack={goGroups}
         />
       ) : view.name === 'profile' ? (
         <div>
-          <button className="link-btn" type="button" style={{ fontWeight: 600 }} onClick={() => setView({ name: 'groups' })}>
+          <button className="link-btn" type="button" style={{ fontWeight: 600 }} onClick={goGroups}>
             ← My Groups
           </button>
           <div style={{ marginTop: 12 }}>
@@ -290,7 +297,10 @@ export default function App() {
       ) : (
         <MyGroups
           user={session.user}
-          onOpenGroup={(groupId) => setView({ name: 'group', groupId })}
+          onOpenGroup={(groupId) => {
+            window.history.replaceState(null, '', `/group/${groupId}`)
+            setView({ name: 'group', groupId })
+          }}
           onCreateGroup={() => setView({ name: 'create' })}
           onJoinByLink={(token) => {
             window.history.replaceState(null, '', `/join/${token}`)

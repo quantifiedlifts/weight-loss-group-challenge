@@ -61,7 +61,7 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
         val cta = act.card()
         cta.addView(act.title("Like what you see?", 18f))
         cta.addView(act.sub("Create an account and start your own group — free."))
-        cta.addView(act.primaryBtn("Create account") { act.replaceAll(AuthScreen(act, "signup")) })
+        cta.addView(act.primaryBtn("Create account") { act.push(AuthScreen(act, "signup")) })
         col.addView(cta)
 
         val scroll = act.scrollOf(col)
@@ -85,18 +85,29 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
         card.addView(act.title("Leaderboard", 18f))
         for (m in members) {
             val row = act.row()
-            val rank = act.title("${m.rank}", 18f)
-            row.addView(rank)
+            val rankTv = act.body("${m.rank}", 16f, true)
+            rankTv.gravity = android.view.Gravity.CENTER
+            rankTv.setTextColor(Theme.accentText)
+            rankTv.background = roundedBg(Theme.accentSoft, act.dp(18))
+            rankTv.layoutParams = LinearLayout.LayoutParams(act.dp(36), act.dp(36))
+            row.addView(rankTv)
             row.addView(act.avatarView(m.name, null, 40))
             val main = act.column()
-            main.addView(act.body(m.name, bold = true))
+            val nameRow = act.row()
+            val nameTv = act.body(m.name, bold = true)
+            nameTv.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            nameRow.addView(nameTv)
+            nameRow.addView(act.badge(m.note, accent = m.note == "Leader"))
+            main.addView(nameRow)
             val sub = "${m.thisWeek} this week · ${m.overall} overall" + if (m.back != "—") " · ${m.back}" else ""
             main.addView(act.sub(sub))
-            main.addView(act.badge(m.note, accent = true))
             row.addView(main)
             card.addView(row)
         }
-        card.addView(act.secondaryBtn("Download CSV") {
+        card.addView(act.secondaryBtn("Share CSV") {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/csv"
                 putExtra(Intent.EXTRA_SUBJECT, "weight-loss-group-challenge-leaderboard.csv")
@@ -104,16 +115,20 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
             }
             act.startActivity(Intent.createChooser(send, "Share leaderboard CSV"))
         })
-        card.addView(act.sub("Any member can flip the board to % only. Check-ins never affect rank."))
+        card.addView(act.sub("Any member can flip the board to % only. Weekly podium, You vs leader, and check-ins never affect rank."))
         content.addView(card)
     }
 
     private fun renderWeigh(content: LinearLayout) {
         val card = act.card()
         card.addView(act.title("Weigh In", 18f))
-        card.addView(act.noticeBox().also { it.showNotice("Next weigh-in in 2d 14h — Week 6 of 13.") })
+        card.addView(act.noticeBox().also {
+            it.showNotice("Next weigh-in in 2d 14h — Week 6 of 13.")
+            it.setBackgroundColor(Theme.bannerBg)
+            it.setTextColor(Theme.bannerText)
+        })
         card.addView(act.label("Today's weight"))
-        val input = act.input("e.g. 235.0")
+        val input = act.input("e.g. 235.0", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
         input.isEnabled = false
         card.addView(input)
         card.addView(act.sub("One weigh-in per period. After you weigh in, post your scale photo in the group chat as proof."))
@@ -146,6 +161,7 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
             row.addView(prop)
             card.addView(row)
         }
+        card.addView(act.sub("Check-ins and props never affect the ranking."))
         content.addView(card)
     }
 
@@ -175,7 +191,7 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
             main.addView(act.body(name, bold = true))
             main.addView(act.sub(role))
             row.addView(main)
-            row.addView(act.badge(note, accent = true))
+            row.addView(act.badge(note, accent = note == "Leader"))
             card.addView(row)
         }
         card.addView(act.sub("Example members — not real people."))
@@ -183,4 +199,8 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
     }
 
     override fun onShow() {}
+
+    override fun refreshDisplay() {
+        root = null
+    }
 }

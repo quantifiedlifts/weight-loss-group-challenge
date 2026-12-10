@@ -23,6 +23,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
     private var group: Group? = null
     private var members: List<Member> = emptyList()
     private var tab = "home"
+    private var pendingNotice: String? = null
 
     private val tabs = listOf(
         "home" to "Home",
@@ -53,6 +54,10 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
 
     override fun onShow() = load()
 
+    override fun refreshDisplay() {
+        root = null
+    }
+
     private fun isAdmin(): Boolean = group?.adminId == act.supa.userId
 
     private fun load() {
@@ -62,7 +67,11 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         bg {
             val gRes = act.api.getGroup(groupId)
             if (gRes is Res.Err) {
-                ui { loading.visibility = View.GONE; err.showError(gRes.msg) }
+                ui {
+                    loading.visibility = View.GONE
+                    err.showError(gRes.msg)
+                    col.addView(act.secondaryBtn("Back to My Groups") { act.pop() })
+                }
                 return@bg
             }
             val g = (gRes as Res.Ok).v
@@ -75,6 +84,14 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 renderHeader()
                 renderTabs()
                 renderTab()
+                val notice = pendingNotice
+                if (notice != null) {
+                    pendingNotice = null
+                    val n = act.noticeBox()
+                    n.text = notice
+                    n.visibility = View.VISIBLE
+                    contentCol.addView(n, 0)
+                }
             }
         }
     }
@@ -388,10 +405,21 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         val gymConfirm = act.primaryBtn("Check in at the gym") {}
         gymConfirm.visibility = View.GONE
         parent.addView(gymConfirm)
+        val gymCancel = act.secondaryBtn("Cancel") {}
+        gymCancel.visibility = View.GONE
+        parent.addView(gymCancel)
+        val allCheckInBtns = listOf(gymBtn, walkBtn, runBtn, swimBtn, bikeBtn, hikeBtn, yogaBtn, sportBtn, gymConfirm)
+        var checkInBusy = false
+        fun setCheckInBusy(busy: Boolean) {
+            checkInBusy = busy
+            for (b in allCheckInBtns) b.isEnabled = !busy
+        }
 
         fun doCheckIn(activity: String, gymName: String?) {
+            if (checkInBusy) return
             err.hideBox()
             notice.hideBox()
+            setCheckInBusy(true)
             bg {
                 when (val r = act.api.insertCheckIn(activity, gymName)) {
                     is Res.Ok -> ui {
@@ -400,18 +428,28 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                         gymNameLabel.visibility = View.GONE
                         gymNameInput.visibility = View.GONE
                         gymConfirm.visibility = View.GONE
+                        gymCancel.visibility = View.GONE
                         renderTab()
                     }
-                    is Res.Err -> ui { err.showError(r.msg) }
+                    is Res.Err -> ui { setCheckInBusy(false); err.showError(r.msg) }
                 }
             }
         }
+        gymCancel.setOnClickListener {
+            gymArmed = false
+            gymNameLabel.visibility = View.GONE
+            gymNameInput.visibility = View.GONE
+            gymConfirm.visibility = View.GONE
+            gymCancel.visibility = View.GONE
+        }
         gymBtn.setOnClickListener {
+            if (checkInBusy) return@setOnClickListener
             if (!gymArmed) {
                 gymArmed = true
                 gymNameLabel.visibility = View.VISIBLE
                 gymNameInput.visibility = View.VISIBLE
                 gymConfirm.visibility = View.VISIBLE
+                gymCancel.visibility = View.VISIBLE
             } else {
                 doCheckIn("gym", gymNameInput.text.toString().trim().ifBlank { null })
             }
@@ -482,7 +520,6 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     card.addView(weightInput)
                     val submit = act.primaryBtn("Submit weigh-in") {}
                     card.addView(submit)
-                    card.addView(act.sub("One weigh-in a day, on your profile — it counts in every group you're in. After submitting, post your scale photo in the group chat as proof."))
                     submit.setOnClickListener {
                         val v = weightInput.text.toString().toDoubleOrNull()
                         if (v == null || v <= 0) {
@@ -595,6 +632,22 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                         val cid = item.checkInId
                         val propBtn = act.secondaryBtn("💪 ${counts[cid] ?: 0}") {}
                         propBtn.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        fun stylePropBtn() {
+                            propBtn.text = "💪 ${counts[cid] ?: 0}"
+                            val bgd = android.graphics.drawable.GradientDrawable()
+                            if (mine.contains(cid)) {
+                                bgd.setColor(Theme.accentSoft)
+                                bgd.setStroke(act.dp(1), Theme.accent)
+                                propBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+                            } else {
+                                bgd.setColor(Theme.surface)
+                                bgd.setStroke(act.dp(1), Theme.accent)
+                                propBtn.setTypeface(null, android.graphics.Typeface.NORMAL)
+                            }
+                            bgd.cornerRadius = act.dp(10).toFloat()
+                            propBtn.background = bgd
+                        }
+                        stylePropBtn()
                         propBtn.setOnClickListener {
                             propBtn.isEnabled = false
                             bg {
@@ -609,7 +662,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                                         is Res.Err -> {}
                                     }
                                 }
-                                ui { propBtn.text = "💪 ${counts[cid] ?: 0}"; propBtn.isEnabled = true }
+                                ui { stylePropBtn(); propBtn.isEnabled = true }
                             }
                         }
                         row.addView(propBtn)
@@ -839,12 +892,19 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         val inviteLink = { "https://weightlossgroupchallenge.com/join/$inviteToken" }
         inviteCard.addView(act.label("Invite link"))
         val linkInput = act.input(inviteLink())
-        linkInput.isFocusable = false
+        linkInput.keyListener = null
+        linkInput.setTextIsSelectable(true)
         inviteCard.addView(linkInput)
-        val copyBtn = act.secondaryBtn("Copy link") {
-            val cm = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("Invite link", inviteLink()))
-            act.toast("Invite link copied.")
+        val copyBtn = act.secondaryBtn("Copy link") {}
+        copyBtn.setOnClickListener {
+            try {
+                val cm = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Invite link", inviteLink()))
+                copyBtn.text = "Copied ✓"
+                copyBtn.postDelayed({ copyBtn.text = "Copy link" }, 2000)
+            } catch (e: Exception) {
+                invErr.showError("Could not copy — copy the link manually.")
+            }
         }
         inviteCard.addView(copyBtn)
         val regenBtn = act.secondaryBtn("Regenerate link") {}
@@ -881,19 +941,26 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             val cadRow = act.segmented(listOf("Daily", "Weekly", "Bi-weekly", "Monthly"), cadenceIdx) { i ->
                 cadence = listOf("daily", "weekly", "biweekly", "monthly")[i]
             }
-            cadRow.isEnabled = !started
+            if (started) {
+                for (i in 0 until cadRow.childCount) cadRow.getChildAt(i).isEnabled = false
+            }
             formCard.addView(cadRow)
             if (started) formCard.addView(act.sub("Locked — the start date has passed."))
         }
         formCard.addView(act.label("Ranking metric"))
-        formCard.addView(act.segmented(listOf("% lost", "lbs lost"), if (g.rankingMetric == "lbs") 1 else 0) { i ->
+        val metricRow = act.segmented(listOf("% lost", "lbs lost"), if (g.rankingMetric == "lbs") 1 else 0) { i ->
             metric = listOf("percent", "lbs")[i]
-        })
+        }
+        if (started) {
+            for (i in 0 until metricRow.childCount) metricRow.getChildAt(i).isEnabled = false
+        }
+        formCard.addView(metricRow)
         if (started) formCard.addView(act.sub("Locked — the start date has passed."))
         formCard.addView(act.label("Start date (YYYY-MM-DD)"))
         val startInput = act.dateInput(g.startDate)
         startInput.isEnabled = !started
         formCard.addView(startInput)
+        if (started) formCard.addView(act.sub("Locked — the start date has passed."))
         var endInput: android.widget.EditText? = null
         if (!isSupport) {
             formCard.addView(act.label("End date (can only extend)"))
@@ -902,10 +969,23 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             formCard.addView(act.sub("Currently ends ${if (g.endDate != null) formatDate(g.endDate!!) else "—"}."))
         }
         var buyInInput: android.widget.EditText? = null
+        var buyInLockNote: android.widget.TextView? = null
         if (!isSupport) {
             formCard.addView(act.label("Buy-in (\$)"))
             buyInInput = act.input(String.format("%.2f", g.buyInCents / 100.0), InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
             formCard.addView(buyInInput)
+            buyInLockNote = act.sub("Locked — the first payment has been marked paid.")
+            buyInLockNote.visibility = View.GONE
+            formCard.addView(buyInLockNote)
+            bg {
+                when (val pc = act.api.paidCount(g.id)) {
+                    is Res.Ok -> if (pc.v > 0) ui {
+                        buyInInput?.isEnabled = false
+                        buyInLockNote?.visibility = View.VISIBLE
+                    }
+                    is Res.Err -> {}
+                }
+            }
         }
         formCard.addView(act.label("Group chat link"))
         val chatInput = act.input(g.groupChatLink)
@@ -986,7 +1066,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 act.confirm("Close ${g.name} for good?", "Members keep their profiles and history, but nothing new can be added.") {
                     bg {
                         when (val r = act.api.updateGroup(g.id, org.json.JSONObject().put("status", "closed"))) {
-                            is Res.Ok -> ui { load() }
+                            is Res.Ok -> ui { pendingNotice = "Group closed for good."; load() }
                             is Res.Err -> ui { closeErr.showError(r.msg) }
                         }
                     }
@@ -1006,10 +1086,11 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 }
             }
             closeCard.addView(act.label("Start date (YYYY-MM-DD)"))
-            val newStartInput = act.dateInput("2027-01-02")
+            val newStartInput = act.dateInput(nextJan1())
             closeCard.addView(newStartInput)
             closeCard.addView(act.label("Duration (days)"))
-            val newDurInput = act.input("90", InputType.TYPE_CLASS_NUMBER)
+            val newDurInput = act.input("", InputType.TYPE_CLASS_NUMBER)
+            newDurInput.setText("90")
             closeCard.addView(newDurInput)
             val newEndNote = act.sub("")
             closeCard.addView(newEndNote)
@@ -1044,8 +1125,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             startBtn.setOnClickListener {
                 val start = newStartInput.text.toString().trim()
                 val dur = newDurInput.text.toString().toIntOrNull() ?: 0
-                if (start.length != 10 || dur < 1) {
-                    closeErr.showError("Pick a start date (YYYY-MM-DD) and a duration of at least 1 day.")
+                if (start.length != 10 || dur < 1 || dur > 365) {
+                    closeErr.showError(if (dur > 365) "Duration can be at most 365 days." else "Pick a start date (YYYY-MM-DD) and a duration of at least 1 day.")
                     return@setOnClickListener
                 }
                 val end = try { addDays(start, dur.toLong()) } catch (e: Exception) {
@@ -1072,7 +1153,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                             is Res.Err -> ui { startBtn.isEnabled = true; closeErr.showError(r.msg) }
                             is Res.Ok -> when (val pr = act.api.resetPot(g.id)) {
                                 is Res.Err -> ui { startBtn.isEnabled = true; closeErr.showError(pr.msg) }
-                                is Res.Ok -> ui { load() }
+                                is Res.Ok -> ui { pendingNotice = "New competition started."; load() }
                             }
                         }
                     }
@@ -1117,7 +1198,10 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                                         .put("winner_id", winnerId)
                                     bg {
                                         when (val r2 = act.api.updateGroup(g.id, fields)) {
-                                            is Res.Ok -> ui { load() }
+                                            is Res.Ok -> ui {
+                                                pendingNotice = if (keepOpen) "Competition closed — winner declared. The group stays open as a support group." else "Group closed for good — winner declared."
+                                                load()
+                                            }
                                             is Res.Err -> ui { closeErr.showError(r2.msg) }
                                         }
                                     }

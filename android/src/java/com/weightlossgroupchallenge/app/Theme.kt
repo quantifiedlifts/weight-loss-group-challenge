@@ -34,16 +34,17 @@ object Display {
     fun sp(base: Float): Float = base * fontScale
 }
 
-/** Theme colors. Accent stays the same green in both themes. */
+/** Theme colors. Accent is #178a4c on light, brighter #34c47e on dark (web). */
 object Theme {
     val bg get() = if (Display.dark) Color.parseColor("#121814") else Color.parseColor("#f6f8f5")
     val surface get() = if (Display.dark) Color.parseColor("#1c2420") else Color.WHITE
     val raised get() = if (Display.dark) Color.parseColor("#232d28") else Color.parseColor("#eef2ed")
-    val border get() = if (Display.dark) Color.parseColor("#33413a") else Color.parseColor("#dfe7df")
-    val text get() = if (Display.dark) Color.parseColor("#e8efea") else Color.parseColor("#1a2b22")
-    val muted get() = if (Display.dark) Color.parseColor("#9db0a5") else Color.parseColor("#6b7a70")
+    val border get() = if (Display.dark) Color.parseColor("#33413a") else Color.parseColor("#dce3da")
+    val text get() = if (Display.dark) Color.parseColor("#e8efea") else Color.parseColor("#182420")
+    val muted get() = if (Display.dark) Color.parseColor("#9db0a5") else Color.parseColor("#5d6d62")
     val hint get() = if (Display.dark) Color.parseColor("#7a8a80") else Color.parseColor("#9aa8a0")
-    val accent get() = Color.parseColor("#178a4c")
+    /** Light theme keeps #178a4c; dark theme uses the brighter #34c47e (web). */
+    val accent get() = if (Display.dark) Color.parseColor("#34c47e") else Color.parseColor("#178a4c")
     /** Red for a measurement that grew (or any loss-reversal). */
     val danger get() = if (Display.dark) Color.parseColor("#ef5350") else Color.parseColor("#b3261e")
     val accentSoft get() = if (Display.dark) Color.parseColor("#1e3a2b") else Color.parseColor("#e6f4ec")

@@ -29,6 +29,10 @@ class JoinScreen(private val act: MainActivity, private val token: String) : Scr
 
     override fun onShow() = load()
 
+    override fun refreshDisplay() {
+        root = null
+    }
+
     private fun load() {
         if (!::col.isInitialized) return
         loading.visibility = View.VISIBLE
@@ -36,7 +40,11 @@ class JoinScreen(private val act: MainActivity, private val token: String) : Scr
         bg {
             val preview = act.api.previewInvite(token)
             if (preview is Res.Err) {
-                ui { loading.visibility = View.GONE; err.showError(preview.msg) }
+                ui {
+                    loading.visibility = View.GONE
+                    err.showError(preview.msg)
+                    col.addView(act.secondaryBtn("Back to My Groups") { act.pop() })
+                }
                 return@bg
             }
             val (groupName, memberCount) = (preview as Res.Ok).v

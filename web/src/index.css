@@ -459,6 +459,45 @@ textarea {
   margin-bottom: 4px;
 }
 
+.ios-install-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 16px;
+}
+
+.ios-install-banner-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.ios-install-banner p {
+  flex: 1;
+  margin: 0;
+  font-size: calc(14px * var(--fs, 1));
+  line-height: 1.4;
+}
+
+.ios-install-banner-dismiss {
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.ios-install-banner-dismiss:hover {
+  color: var(--text);
+}
+
 .empty {
   text-align: center;
   color: var(--muted);

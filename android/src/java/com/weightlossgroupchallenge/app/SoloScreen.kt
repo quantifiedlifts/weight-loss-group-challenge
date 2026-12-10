@@ -43,7 +43,7 @@ class SoloScreen(private val act: MainActivity) : Screen {
         if (withBack) col.addView(act.linkBtn("← Back") { act.pop() })
         val card = act.card()
         card.addView(act.title(if (withBack) "Track solo — no group needed" else "Log weight & measurements"))
-        card.addView(act.sub("Log your weight weekly and your measurements when you want. Same % math as the groups, just you vs you. Your weigh-ins here also count in every group you're in."))
+        card.addView(act.sub("Log your weight weekly and your measurements when you want. Same % math as the groups, just you vs you. Your weigh-ins here also count in every group you're in. Starting weight is the only required bit — measurements are optional."))
         err = act.errorBox()
         notice = act.noticeBox()
         card.addView(err)
@@ -55,6 +55,11 @@ class SoloScreen(private val act: MainActivity) : Screen {
     }
 
     override fun onShow() = load()
+
+    override fun refreshDisplay() {
+        root = null
+        embeddedRoot = null
+    }
 
     private fun load() {
         if (!::content.isInitialized) return
@@ -100,17 +105,23 @@ class SoloScreen(private val act: MainActivity) : Screen {
                 bold = true
             ))
         }
-        if (weighIns.isEmpty() && measures.isEmpty()) {
-            totals.addView(act.sub("Nothing logged yet — your first entry below is your starting point."))
+        if (weighIns.isNotEmpty() || measures.isNotEmpty()) {
+            content.addView(totals)
         }
-        content.addView(totals)
 
         // Weight log form.
         val wCard = act.card()
         wCard.addView(act.title("Log weight", 18f))
+        val wErr = act.errorBox()
+        val wNotice = act.noticeBox()
+        wCard.addView(wErr)
+        wCard.addView(wNotice)
         wCard.addView(act.label("Weight ($unitPref)"))
         val wInput = act.input("e.g. 235.0", android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL)
         wCard.addView(wInput)
+        wCard.addView(act.label("Date"))
+        val wDateInput = act.dateInput(todayISO())
+        wCard.addView(wDateInput)
         val wBtn = act.primaryBtn("Log weight") {}
         wCard.addView(wBtn)
         content.addView(wCard)
@@ -118,22 +129,29 @@ class SoloScreen(private val act: MainActivity) : Screen {
         wBtn.setOnClickListener {
             val n = wInput.text.toString().toDoubleOrNull()
             if (n == null || n <= 0) {
-                err.showError("Enter a weight above 0.")
+                wErr.showError("Enter a weight above 0.")
                 return@setOnClickListener
             }
-            err.hideBox()
+            val wDate = wDateInput.text.toString().trim()
+            if (wDate.length != 10) {
+                wErr.showError("Pick a date.")
+                return@setOnClickListener
+            }
+            wErr.hideBox()
+            wNotice.hideBox()
             wBtn.isEnabled = false
             bg {
-                when (val r = act.api.submitSoloWeighIn(todayISO(), displayToKg(n, unitPref))) {
+                when (val r = act.api.submitSoloWeighIn(wDate, displayToKg(n, unitPref))) {
                     is Res.Ok -> ui {
                         wBtn.isEnabled = true
                         wInput.setText("")
-                        notice.showNotice("Logged.")
+                        wDateInput.setText(todayISO())
+                        wNotice.showNotice("Logged.")
                         load()
                     }
                     is Res.Err -> ui {
                         wBtn.isEnabled = true
-                        err.showError(if (r.msg.contains("duplicate")) "Already logged today — delete it below to re-log." else r.msg)
+                        wErr.showError(if (r.msg.contains("duplicate")) "Already logged that day — delete it below to re-log." else r.msg)
                     }
                 }
             }
@@ -142,7 +160,14 @@ class SoloScreen(private val act: MainActivity) : Screen {
         // Measurements log form.
         val mCard = act.card()
         mCard.addView(act.title("Log measurements", 18f))
+        val mErr = act.errorBox()
+        val mNotice = act.noticeBox()
+        mCard.addView(mErr)
+        mCard.addView(mNotice)
         mCard.addView(act.sub("Optional — ${if (unitPref == "kg") "cm" else "in"}. Log any subset."))
+        mCard.addView(act.label("Date"))
+        val mDateInput = act.dateInput(todayISO())
+        mCard.addView(mDateInput)
         val fields = listOf(
             "waist_cm" to "Waist",
             "chest_cm" to "Chest",
@@ -174,22 +199,29 @@ class SoloScreen(private val act: MainActivity) : Screen {
                 }
             }
             if (!any) {
-                err.showError("Enter at least one measurement.")
+                mErr.showError("Enter at least one measurement.")
                 return@setOnClickListener
             }
-            err.hideBox()
+            val mDate = mDateInput.text.toString().trim()
+            if (mDate.length != 10) {
+                mErr.showError("Pick a date.")
+                return@setOnClickListener
+            }
+            mErr.hideBox()
+            mNotice.hideBox()
             mBtn.isEnabled = false
             bg {
-                when (val r = act.api.submitSoloMeasurements(todayISO(), cm)) {
+                when (val r = act.api.submitSoloMeasurements(mDate, cm)) {
                     is Res.Ok -> ui {
                         mBtn.isEnabled = true
                         for ((_, input) in inputs) input.setText("")
-                        notice.showNotice("Logged.")
+                        mDateInput.setText(todayISO())
+                        mNotice.showNotice("Logged.")
                         load()
                     }
                     is Res.Err -> ui {
                         mBtn.isEnabled = true
-                        err.showError(if (r.msg.contains("duplicate")) "Already logged today — delete it below to re-log." else r.msg)
+                        mErr.showError(if (r.msg.contains("duplicate")) "Already logged that day — delete it below to re-log." else r.msg)
                     }
                 }
             }
@@ -208,11 +240,9 @@ class SoloScreen(private val act: MainActivity) : Screen {
                 main.addView(act.sub("${formatWeight(w.weightKg, unitPref)}$pct"))
                 row.addView(main)
                 row.addView(act.linkBtn("Delete") {
-                    act.confirm("Delete this weigh-in?", "You can re-log the day after deleting it.") {
-                        bg {
-                            act.api.deleteSoloWeighIn(w.id)
-                            ui { load() }
-                        }
+                    bg {
+                        act.api.deleteSoloWeighIn(w.id)
+                        ui { load() }
                     }
                 })
                 hCard.addView(row)
@@ -233,20 +263,16 @@ class SoloScreen(private val act: MainActivity) : Screen {
                     "Arm" to m.armCm, "Thigh" to m.thighCm, "Neck" to m.neckCm
                 )
                 for ((label, v) in vals) {
-                    if (v != null) {
-                        parts.add("$label ${if (unitPref == "kg") String.format("%.1f", v) else String.format("%.1f", v / 2.54)}")
-                    }
+                    parts.add("$label ${if (v == null) "—" else if (unitPref == "kg") String.format("%.1f", v) else String.format("%.1f", v / 2.54)}")
                 }
                 main.addView(act.sub(parts.joinToString(" · ")))
                 val total = m.totalCm()
                 main.addView(act.sub("Total ${if (unitPref == "kg") String.format("%.1f cm", total) else String.format("%.1f in", total / 2.54)}"))
                 row.addView(main)
                 row.addView(act.linkBtn("Delete") {
-                    act.confirm("Delete these measurements?", "You can re-log the day after deleting them.") {
-                        bg {
-                            act.api.deleteSoloMeasurement(m.id)
-                            ui { load() }
-                        }
+                    bg {
+                        act.api.deleteSoloMeasurement(m.id)
+                        ui { load() }
                     }
                 })
                 hCard.addView(row)

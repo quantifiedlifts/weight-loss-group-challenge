@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { getDisplayPrefs, setFontPref, setThemePref, type FontSizePref, type ThemePref } from '../lib/display'
 import DemoGroup from './DemoGroup'
 import Avatar from './Avatar'
+import IosInstallBanner from './IosInstallBanner'
 
 type Props = {
   onSignIn: () => void
@@ -34,6 +35,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
 
   return (
     <div>
+      <IosInstallBanner />
       <nav className="landing-nav" aria-label="Page sections">
         <a href="#how">How it works</a>
         <a href="#leaderboard">Leaderboard</a>
@@ -286,8 +288,8 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
         <h2>Display</h2>
         <p className="small muted" style={{ marginTop: -6 }}>
           Text size and light or dark mode, saved on this device only — no
-          account needed. The same settings are on your Profile once you sign
-          in.
+          account needed. The same settings are in the gear menu in the
+          header once you sign in.
         </p>
         <label>Text size</label>
         <div className="segmented">

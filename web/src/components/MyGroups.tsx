@@ -5,11 +5,13 @@ import type { Group, LeaderboardEntry, UnitPref } from '../lib/types'
 import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
 import { formatDate, nextWeighInDue } from '../lib/dates'
 import { FollowByCode, FollowingList } from './Following'
+import IosInstallBanner from './IosInstallBanner'
 
 interface Props {
   user: User
   onOpenGroup: (groupId: string) => void
   onCreateGroup: () => void
+  onJoinByLink: (token: string) => void
 }
 
 /**
@@ -17,12 +19,13 @@ interface Props {
  * own rank and next weigh-in due. One profile, many groups: nothing here
  * assumes a single group, and joining by invite code works repeatedly.
  */
-export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
+export default function MyGroups({ user, onOpenGroup, onCreateGroup, onJoinByLink }: Props) {
   const [groups, setGroups] = useState<Group[]>([])
   const [ranks, setRanks] = useState<Record<string, LeaderboardEntry>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [code, setCode] = useState('')
+  const [link, setLink] = useState('')
   const [joinError, setJoinError] = useState('')
   const [joinNotice, setJoinNotice] = useState('')
   const [joining, setJoining] = useState(false)
@@ -96,6 +99,20 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
     await loadGroups()
   }
 
+  function joinByLink(e: React.FormEvent) {
+    e.preventDefault()
+    const raw = link.trim()
+    if (!raw) return
+    // Same extraction as Android: token after the last "/", query stripped.
+    const token = raw.slice(raw.lastIndexOf('/') + 1).split('?')[0].trim()
+    if (!token || token === raw) {
+      setJoinError('Paste a full invite link, e.g. weightlossgroupchallenge.com/join/…')
+      setJoinNotice('')
+      return
+    }
+    onJoinByLink(token)
+  }
+
   function rankFor(g: Group): string {
     const entry = ranks[g.id]
     if (!entry) return 'No weigh-in yet'
@@ -115,6 +132,7 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
 
   return (
     <div>
+      <IosInstallBanner />
       <div className="card">
         <h2>Join a group</h2>
         {joinError && <div className="error">{joinError}</div>}
@@ -132,6 +150,20 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
           />
           <button className="btn" type="submit" disabled={joining || !code.trim()}>
             {joining ? 'Joining…' : 'Join group'}
+          </button>
+        </form>
+        <form onSubmit={joinByLink}>
+          <label htmlFor="invite-link">Invite link</label>
+          <input
+            id="invite-link"
+            type="text"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            placeholder="Paste a group invite link"
+            autoComplete="off"
+          />
+          <button className="btn btn-secondary" type="submit" disabled={!link.trim()}>
+            Join with link
           </button>
         </form>
       </div>

@@ -6,9 +6,10 @@ type Mode = 'signin' | 'signup' | 'forgot'
 type Props = {
   initialMode?: Mode
   onBack?: () => void
+  onDemo?: () => void
 }
 
-export default function AuthForm({ initialMode, onBack }: Props) {
+export default function AuthForm({ initialMode, onBack, onDemo }: Props) {
   const [mode, setMode] = useState<Mode>(initialMode ?? 'signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -112,6 +113,9 @@ export default function AuthForm({ initialMode, onBack }: Props) {
         {mode === 'signup' && 'Create account'}
         {mode === 'forgot' && 'Reset password'}
       </h2>
+      <p className="small muted" style={{ marginTop: -6 }}>
+        Free. No subscription, no account beyond this one.
+      </p>
 
       {error && <div className="error">{error}</div>}
       {notice && <div className="notice">{notice}</div>}
@@ -193,6 +197,16 @@ export default function AuthForm({ initialMode, onBack }: Props) {
           </button>
         )}
       </div>
+      {onDemo && (
+        <button
+          className="btn btn-secondary"
+          type="button"
+          style={{ marginTop: 16 }}
+          onClick={onDemo}
+        >
+          Look around first — try the demo
+        </button>
+      )}
       </div>
     </div>
   )

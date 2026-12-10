@@ -26,13 +26,16 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
         card.addView(nameInput)
 
         var kind = "competition"
+        // Live summary updater (assigned below, after all its inputs exist).
+        lateinit var refreshSummary: () -> Unit
         card.addView(act.label("What kind of group?"))
         val kindNote = act.sub("A competition has an end date, a pot, and a winner.")
 
         // Competition-only fields, hidden for support groups.
         val compA = act.column()
         compA.addView(act.label("Duration (days)"))
-        val durationInput = act.input("90", InputType.TYPE_CLASS_NUMBER)
+        val durationInput = act.input("", InputType.TYPE_CLASS_NUMBER)
+        durationInput.setText("90")
         compA.addView(durationInput)
         val endNote = act.sub("")
         compA.addView(endNote)
@@ -40,6 +43,7 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
         compA.addView(act.label("Weigh-in cadence"))
         compA.addView(act.segmented(listOf("Daily", "Weekly", "Bi-weekly", "Monthly"), 1) { i ->
             cadence = listOf("daily", "weekly", "biweekly", "monthly")[i]
+            refreshSummary()
         })
 
         val compB = act.column()
@@ -54,7 +58,7 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
         compB.addView(referralInput)
 
         card.addView(act.label("Start date (YYYY-MM-DD)"))
-        val startInput = act.dateInput("2027-01-02")
+        val startInput = act.dateInput(nextJan1())
         card.addView(startInput)
         card.addView(compA)
 
@@ -79,12 +83,12 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
         card.addView(act.label("Ranking metric"))
         card.addView(act.segmented(listOf("% lost", "lbs lost"), 0) { i ->
             metric = listOf("percent", "lbs")[i]
+            refreshSummary()
         })
-        card.addView(compB)
-
         card.addView(act.label("Group chat link (optional)"))
         val chatInput = act.input("WhatsApp / Messenger group URL — where proof photos go")
         card.addView(chatInput)
+        card.addView(compB)
 
         // Kind picker sits right after the name field, so insert it at
         // the top of the card's children, after the title/error/name.
@@ -97,9 +101,10 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
             } else {
                 "A competition has an end date, a pot, and a winner."
             }
-            startInput.setText(if (support) todayISO() else "2027-01-02")
+            startInput.setText(if (support) todayISO() else nextJan1())
             compA.visibility = if (support) View.GONE else View.VISIBLE
             compB.visibility = if (support) View.GONE else View.VISIBLE
+            refreshSummary()
         }
         // Card children: 0 title, 1 err, 2 "Group name" label, 3 name input,
         // 4 "What kind of group?" label. Insert row + note after the label.
@@ -108,6 +113,48 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
 
         val summary = act.sub("")
         card.addView(summary)
+
+        refreshSummary = {
+            val dur = durationInput.text.toString().toIntOrNull() ?: 0
+            val end = if (kind == "support") null else try {
+                if (startInput.text.toString().trim().length == 10 && dur >= 1) addDays(startInput.text.toString().trim(), dur.toLong()) else null
+            } catch (e: Exception) { null }
+            val buyIn = (buyInInput.text.toString().toDoubleOrNull() ?: 0.0)
+            val lines = ArrayList<String>()
+            lines.add("Group: ${nameInput.text.toString().trim().ifBlank { "—" }}")
+            lines.add("Kind: ${if (kind == "competition") "Competition" else "Support group"}")
+            lines.add("Dates: ${if (kind == "support") {
+                "${startInput.text.toString().trim().ifBlank { "—" }.let { try { formatDate(it) } catch (e: Exception) { it } }} – no end date"
+            } else {
+                "${try { formatDate(startInput.text.toString().trim()) } catch (e: Exception) { startInput.text.toString().trim().ifBlank { "—" } }} – ${if (end != null) formatDate(end) else "—"} ($dur days)"
+            }}")
+            lines.add("Weigh-ins: ${if (kind == "support") "Whenever you like" else cadenceLabel(cadence)}")
+            lines.add("Ranked by: ${rankingLabel(metric)}")
+            if (kind == "competition") {
+                lines.add("Buy-in: $${String.format("%.2f", buyIn)}")
+            }
+            lines.add("Chat link: ${chatInput.text.toString().trim().ifBlank { "Not set" }}")
+            if (kind == "competition") {
+                lines.add("Pot note: ${potInput.text.toString().trim().ifBlank { "Not set" }}")
+                lines.add("Referral link: ${referralInput.text.toString().trim().ifBlank { "Not set" }}")
+            }
+            summary.text = lines.joinToString("\n")
+        }
+        fun watchSummary(e: android.widget.EditText) {
+            e.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { refreshSummary() }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        watchSummary(nameInput)
+        watchSummary(startInput)
+        watchSummary(durationInput)
+        watchSummary(buyInInput)
+        watchSummary(chatInput)
+        watchSummary(potInput)
+        watchSummary(referralInput)
+        refreshSummary()
 
         val createBtn = act.primaryBtn("Create group") {}
         val cancelBtn = act.secondaryBtn("Cancel") { act.pop() }
@@ -123,8 +170,8 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
                 return@setOnClickListener
             }
             val support = kind == "support"
-            if (!support && (start.length != 10 || dur < 1)) {
-                err.showError("Pick a start date (YYYY-MM-DD) and a duration of at least 1 day.")
+            if (!support && (start.length != 10 || dur < 1 || dur > 365)) {
+                err.showError(if (dur > 365) "Duration can be at most 365 days." else "Pick a start date (YYYY-MM-DD) and a duration of at least 1 day.")
                 return@setOnClickListener
             }
             if (support && start.length != 10) {
@@ -157,4 +204,8 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
     }
 
     override fun onShow() {}
+
+    override fun refreshDisplay() {
+        root = null
+    }
 }

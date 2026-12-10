@@ -113,16 +113,14 @@ function FollowRow({
             </span>
           )}
         </div>
-        <div className="leader-sub">
-          {d.first != null ? (
+        {d.first != null && (
+          <div className="leader-sub">
             <span>
               Start {formatWeight(d.first.weight_kg, unitPref)}
               {d.latest ? ` · Last weigh-in ${formatDate(d.latest.weighed_on)}` : ''}
             </span>
-          ) : (
-            'No weigh-in yet'
-          )}
-        </div>
+          </div>
+        )}
         <FollowBadges d={d} />
         <button
           type="button"

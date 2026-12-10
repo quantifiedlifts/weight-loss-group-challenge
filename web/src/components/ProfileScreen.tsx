@@ -25,6 +25,23 @@ import FastingClock from './FastingClock'
 import SoloTracker from './SoloTracker'
 import { FollowRequests, FollowersList, MyFollowCode } from './Following'
 
+/** cm → ft + decimal inches (1 dp), so a stored cm value round-trips. */
+function cmToFtIn(cm: number): { ft: number; inches: number } {
+  const totalIn = cm / 2.54
+  let ft = Math.floor(totalIn / 12)
+  let inches = Math.round((totalIn - ft * 12) * 10) / 10
+  if (inches >= 12) {
+    ft += 1
+    inches = 0
+  }
+  return { ft, inches }
+}
+
+/** ft + in → cm, rounded to 1 decimal. 6 ft 3 in = 190.5 cm. */
+function ftInToCm(ft: number, inches: number): number {
+  return Math.round((ft * 12 + inches) * 2.54 * 10) / 10
+}
+
 /**
  * Profile — redesigned: hero card (avatar, name, headline numbers,
  * goal progress), weight journey chart, stat tiles, measurement bars,
@@ -37,6 +54,8 @@ export default function ProfileScreen({ user }: { user: User }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [displayName, setDisplayName] = useState('')
   const [heightCm, setHeightCm] = useState('')
+  const [heightFt, setHeightFt] = useState('')
+  const [heightIn, setHeightIn] = useState('')
   const [goalWeight, setGoalWeight] = useState('')
   const [unitPref, setUnitPref] = useState<UnitPref>('lbs')
   const [groupGoals, setGroupGoals] = useState<{ group: Group; entry: LeaderboardEntry }[]>([])
@@ -125,6 +144,14 @@ export default function ProfileScreen({ user }: { user: User }) {
     setProfile(p)
     setDisplayName(p.display_name)
     setHeightCm(p.height_cm != null ? String(p.height_cm) : '')
+    if (p.height_cm != null) {
+      const { ft, inches } = cmToFtIn(p.height_cm)
+      setHeightFt(String(ft))
+      setHeightIn(String(inches))
+    } else {
+      setHeightFt('')
+      setHeightIn('')
+    }
     setGoalWeight(p.goal_weight_kg != null ? String(kgToDisplay(p.goal_weight_kg, p.unit_pref)) : '')
     setUnitPref(p.unit_pref)
 
@@ -194,12 +221,53 @@ export default function ProfileScreen({ user }: { user: User }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Re-read just the open fast (no loading flash) so the hero fasting
+  // badge updates immediately after Start/Stop in the clock below.
+  async function reloadFast() {
+    if (!supabase) return
+    const { data: fast } = await supabase
+      .from('fasts')
+      .select('*')
+      .eq('user_id', user.id)
+      .is('ended_at', null)
+      .order('started_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    setOpenFast((fast ?? null) as Fast | null)
+    setNowMs(Date.now())
+  }
+
   // Keep the fasting badge elapsed time ticking while a fast is open.
   useEffect(() => {
     if (!openFast) return
     const t = setInterval(() => setNowMs(Date.now()), 30000)
     return () => clearInterval(t)
   }, [openFast])
+
+  // Switching units converts the entered height instead of clearing it.
+  function switchUnits(next: UnitPref) {
+    if (next === unitPref) return
+    if (next === 'lbs') {
+      const cm = heightCm.trim() ? parseFloat(heightCm) : null
+      if (cm != null && Number.isFinite(cm) && cm > 0) {
+        const { ft, inches } = cmToFtIn(cm)
+        setHeightFt(String(ft))
+        setHeightIn(String(inches))
+      } else if (cm == null) {
+        setHeightFt('')
+        setHeightIn('')
+      }
+    } else {
+      const ft = heightFt.trim() ? parseFloat(heightFt) : 0
+      const inches = heightIn.trim() ? parseFloat(heightIn) : 0
+      if (heightFt.trim() === '' && heightIn.trim() === '') {
+        setHeightCm('')
+      } else if (Number.isFinite(ft) && Number.isFinite(inches) && ft >= 0 && inches >= 0 && inches < 12 && ft * 12 + inches > 0) {
+        setHeightCm(String(ftInToCm(ft, inches)))
+      }
+    }
+    setUnitPref(next)
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -208,10 +276,34 @@ export default function ProfileScreen({ user }: { user: User }) {
       setError('Display name can’t be empty.')
       return
     }
-    const height = heightCm.trim() ? parseFloat(heightCm) : null
-    if (height != null && (!Number.isFinite(height) || height <= 0)) {
-      setError('Height must be a number above zero.')
-      return
+    let height: number | null
+    if (unitPref === 'lbs') {
+      const ftEmpty = heightFt.trim() === ''
+      const inEmpty = heightIn.trim() === ''
+      if (ftEmpty && inEmpty) {
+        height = null
+      } else {
+        const ft = ftEmpty ? 0 : parseFloat(heightFt)
+        const inches = inEmpty ? 0 : parseFloat(heightIn)
+        if (
+          !Number.isFinite(ft) ||
+          !Number.isFinite(inches) ||
+          ft < 0 ||
+          inches < 0 ||
+          inches >= 12 ||
+          ft * 12 + inches <= 0
+        ) {
+          setError('Height must be a number above zero.')
+          return
+        }
+        height = ftInToCm(ft, inches)
+      }
+    } else {
+      height = heightCm.trim() ? parseFloat(heightCm) : null
+      if (height != null && (!Number.isFinite(height) || height <= 0)) {
+        setError('Height must be a number above zero.')
+        return
+      }
     }
     const goal = goalWeight.trim() ? parseFloat(goalWeight) : null
     if (goal != null && (!Number.isFinite(goal) || goal <= 0)) {
@@ -575,31 +667,67 @@ export default function ProfileScreen({ user }: { user: User }) {
             required
           />
 
-          <label htmlFor="profile-height">Height (cm)</label>
-          <input
-            id="profile-height"
-            type="number"
-            min={0}
-            step="0.1"
-            inputMode="decimal"
-            value={heightCm}
-            onChange={(e) => setHeightCm(e.target.value)}
-            placeholder="e.g. 190"
-          />
+          {unitPref === 'lbs' ? (
+            <>
+              <div style={{ fontSize: 14, color: 'var(--muted)', margin: '12px 0 4px' }}>Height</div>
+              <div style={{ display: 'flex', gap: 12 }}>
+                <div style={{ flex: 1 }}>
+                  <label htmlFor="profile-height-ft" className="small muted" style={{ margin: '0 0 4px' }}>ft</label>
+                  <input
+                    id="profile-height-ft"
+                    type="number"
+                    min={0}
+                    step="1"
+                    inputMode="numeric"
+                    value={heightFt}
+                    onChange={(e) => setHeightFt(e.target.value)}
+                    placeholder="6"
+                  />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label htmlFor="profile-height-in" className="small muted" style={{ margin: '0 0 4px' }}>in</label>
+                  <input
+                    id="profile-height-in"
+                    type="number"
+                    min={0}
+                    step="0.1"
+                    inputMode="decimal"
+                    value={heightIn}
+                    onChange={(e) => setHeightIn(e.target.value)}
+                    placeholder="3"
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <label htmlFor="profile-height">Height (cm)</label>
+              <input
+                id="profile-height"
+                type="number"
+                min={0}
+                step="0.1"
+                inputMode="decimal"
+                value={heightCm}
+                onChange={(e) => setHeightCm(e.target.value)}
+                placeholder="e.g. 190"
+              />
+            </>
+          )}
 
           <label>Units</label>
           <div className="segmented">
             <button
               type="button"
               className={unitPref === 'lbs' ? 'selected' : ''}
-              onClick={() => setUnitPref('lbs')}
+              onClick={() => switchUnits('lbs')}
             >
               lbs
             </button>
             <button
               type="button"
               className={unitPref === 'kg' ? 'selected' : ''}
-              onClick={() => setUnitPref('kg')}
+              onClick={() => switchUnits('kg')}
             >
               kg
             </button>
@@ -685,7 +813,7 @@ export default function ProfileScreen({ user }: { user: User }) {
 
       <div className="card">
         <h2>Fasting clock</h2>
-        <FastingClock user={user} />
+        <FastingClock user={user} onFastChange={() => void reloadFast()} />
       </div>
     </div>
   )

@@ -159,7 +159,7 @@ export default function App() {
           </button>
           {session && (
             <>
-              <button className="link-btn" type="button" onClick={() => setView({ name: 'profile' })}>
+              <button className="link-btn" type="button" onClick={() => { if (view.name !== 'profile') setView({ name: 'profile' }) }}>
                 Profile
               </button>
               <button className="link-btn" type="button" onClick={signOut}>
@@ -247,6 +247,7 @@ export default function App() {
           <AuthForm
             initialMode={view.mode}
             onBack={() => setView({ name: 'landing' })}
+            onDemo={() => setView({ name: 'demo' })}
           />
         ) : view.name === 'demo' ? (
           <DemoGroup
@@ -292,6 +293,10 @@ export default function App() {
           user={session.user}
           onOpenGroup={(groupId) => setView({ name: 'group', groupId })}
           onCreateGroup={() => setView({ name: 'create' })}
+          onJoinByLink={(token) => {
+            window.history.replaceState(null, '', `/join/${token}`)
+            setView({ name: 'join', token })
+          }}
         />
       )}
     </div>

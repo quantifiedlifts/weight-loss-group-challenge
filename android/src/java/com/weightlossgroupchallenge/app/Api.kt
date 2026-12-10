@@ -66,6 +66,21 @@ class Api(val supa: Supa) {
         }
     }
 
+    /** Exact check-in count for one user (no 1000-row cap). */
+    fun checkInCount(userId: String): Res<Int> {
+        return supa.countRows("profile_check_ins",
+            "select=id&user_id=${supa.eq(userId)}")
+    }
+
+    /** Status of the follow row between two users (null if none). */
+    fun followStatus(followerId: String, followingId: String): Res<String?> {
+        return when (val r = supa.restArr("GET", "follows",
+            "select=status&follower_id=${supa.eq(followerId)}&following_id=${supa.eq(followingId)}&limit=1")) {
+            is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else r.v.getJSONObject(0).optString("status", null))
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
     /** People I follow (accepted). */
     fun listFollowing(): Res<List<Follow>> {
         return when (val r = supa.restArr("GET", "follows",

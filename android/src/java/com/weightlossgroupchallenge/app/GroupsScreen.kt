@@ -11,6 +11,7 @@ import android.widget.TextView
  */
 class GroupsScreen(private val act: MainActivity) : Screen {
     private var root: View? = null
+    private lateinit var groupsTitle: TextView
     private lateinit var listCol: LinearLayout
     private lateinit var err: TextView
     private lateinit var loading: TextView
@@ -120,7 +121,16 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                                     followBtn.isEnabled = true
                                     // Unique (follower, following): a request or follow already exists.
                                     if (s.msg.contains("duplicate", ignoreCase = true)) {
-                                        followErr.showError("Request already sent to ${target.displayName} — waiting for them to accept.")
+                                        bg {
+                                            val st = act.api.followStatus(act.api.uid, target.id)
+                                            ui {
+                                                if (st is Res.Ok && st.v == "accepted") {
+                                                    followErr.showError("You're already following ${target.displayName}.")
+                                                } else {
+                                                    followErr.showError("Request already sent to ${target.displayName} — waiting for them to accept.")
+                                                }
+                                            }
+                                        }
                                     } else {
                                         followErr.showError(s.msg)
                                     }
@@ -141,7 +151,8 @@ class GroupsScreen(private val act: MainActivity) : Screen {
         followingCol.orientation = LinearLayout.VERTICAL
         col.addView(followingCol)
 
-        col.addView(act.title("My groups", 18f))
+        groupsTitle = act.title("My groups", 18f)
+        col.addView(groupsTitle)
         loading = act.sub("Loading your groups…")
         col.addView(loading)
         err = act.errorBox()
@@ -158,6 +169,10 @@ class GroupsScreen(private val act: MainActivity) : Screen {
     override fun onShow() {
         load()
         loadFollowing()
+    }
+
+    override fun refreshDisplay() {
+        root = null
     }
 
     /** People I follow (008): leaderboard-style rows, no group needed.
@@ -272,6 +287,7 @@ class GroupsScreen(private val act: MainActivity) : Screen {
             val ranks = if (ranksRes is Res.Ok) ranksRes.v.associateBy { it.groupId } else emptyMap()
             ui {
                 loading.visibility = View.GONE
+                groupsTitle.text = "My groups (${groups.size})"
                 if (groups.isEmpty()) {
                     val empty = act.card()
                     empty.addView(act.body("You are not in any group yet."))
@@ -291,7 +307,7 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                     badges.addView(act.badge(if (g.kind == "support") "Support group" else "Competition"))
                     if (g.kind != "support") badges.addView(act.badge(cadenceLabel(g.cadence)))
                     badges.addView(act.badge(rankingLabel(g.rankingMetric)))
-                    if (g.kind == "competition" && g.buyInCents > 0) badges.addView(act.badge("$${g.buyInCents / 100} buy-in"))
+                    if (g.kind == "competition" && g.buyInCents > 0) badges.addView(act.badge("$${Math.round(g.buyInCents / 100.0)} buy-in"))
                     card.addView(badges)
                     val entry = ranks[g.id]
                     val rankText = when {

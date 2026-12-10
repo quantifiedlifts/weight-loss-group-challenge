@@ -111,6 +111,25 @@ fun activityEmoji(a: String): String = when (a) {
     else -> "•"
 }
 
+/** Height in feet + decimal inches (audit D2). Decimal inches so
+ * 6 ft 3 in = 190.5 cm round-trips exactly (integer inches drift 0.5 cm). */
+fun cmToFtIn(cm: Double): Pair<Int, Double> {
+    val totalIn = cm / 2.54
+    var ft = kotlin.math.floor(totalIn / 12).toInt()
+    var inches = Math.round((totalIn - ft * 12) * 10) / 10.0
+    if (inches >= 12.0) {
+        ft += 1
+        inches = 0.0
+    }
+    return ft to inches
+}
+
+fun ftInToCm(ft: Double, inches: Double): Double =
+    Math.round((ft * 12 + inches) * 2.54 * 10) / 10.0
+
+fun formatInches(v: Double): String =
+    if (v == kotlin.math.floor(v)) v.toInt().toString() else String.format("%.1f", v)
+
 /** Unit conversion + elapsed-time formatting — mirror web/src/lib/units.ts. */
 
 const val LB_PER_KG = 2.20462

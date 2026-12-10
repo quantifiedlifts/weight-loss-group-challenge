@@ -19,13 +19,21 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
         val notice = act.noticeBox()
         val nameLabel = act.label("Display name")
         val nameInput = act.input("How the group sees you")
+        nameInput.setAutofillHints(View.AUTOFILL_HINT_NAME)
         val emailLabel = act.label("Email")
         val emailInput = act.input("you@example.com", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        emailInput.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS)
         val passLabel = act.label("Password")
         val passInput = act.input("At least 6 characters", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        passInput.setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
         val submit = act.primaryBtn("Sign in") {}
         val switchRow = act.row()
         val switchSignUp = act.linkBtn("Create an account") {}
+        val switchSep = act.sub("·", 15f)
+        switchSep.layoutParams = android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         val switchForgot = act.linkBtn("Forgot password?") {}
         val switchSignIn = act.linkBtn("Already have an account? Sign in") {}
         val backToSignIn = act.linkBtn("Back to sign in") {}
@@ -49,6 +57,7 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
             when (mode) {
                 "signin" -> {
                     switchRow.addView(switchSignUp)
+                    switchRow.addView(switchSep)
                     switchRow.addView(switchForgot)
                 }
                 "signup" -> switchRow.addView(switchSignIn)
@@ -56,6 +65,15 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
             }
             err.hideBox()
             notice.hideBox()
+        }
+
+        fun submitDone() {
+            submit.isEnabled = true
+            submit.text = when (mode) {
+                "signup" -> "Create account"
+                "forgot" -> "Send reset email"
+                else -> "Sign in"
+            }
         }
 
         switchSignUp.setOnClickListener { mode = "signup"; refresh() }
@@ -67,6 +85,11 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
             val email = emailInput.text.toString().trim()
             val pass = passInput.text.toString()
             val name = nameInput.text.toString().trim()
+            // Validation order matches the web: name -> email -> password.
+            if (mode == "signup" && name.isBlank()) {
+                err.showError("Enter a display name.")
+                return@setOnClickListener
+            }
             if (email.isBlank() || !email.contains("@")) {
                 err.showError("Enter a valid email address.")
                 return@setOnClickListener
@@ -75,19 +98,16 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
                 err.showError("Password must be at least 6 characters.")
                 return@setOnClickListener
             }
-            if (mode == "signup" && name.isBlank()) {
-                err.showError("Enter a display name.")
-                return@setOnClickListener
-            }
             err.hideBox()
             notice.hideBox()
             submit.isEnabled = false
+            submit.text = "Please wait…"
             bg {
                 when (mode) {
                     "signup" -> {
                         when (val r = act.supa.signUp(email, pass, name)) {
                             is Res.Ok -> ui {
-                                submit.isEnabled = true
+                                submitDone()
                                 when (r.v) {
                                     "signed-in" -> act.loadProfileThen { act.replaceAll(GroupsScreen(act)) }
                                     "exists" -> {
@@ -119,22 +139,30 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
                                     }
                                 }
                             }
-                            is Res.Err -> ui { submit.isEnabled = true; err.showError(r.msg) }
+                            is Res.Err -> ui { submitDone(); err.showError(r.msg) }
                         }
                     }
                     "forgot" -> {
                         when (val r = act.supa.resetPassword(email)) {
-                            is Res.Ok -> ui { submit.isEnabled = true; notice.showNotice("Check your email for a password reset link.") }
-                            is Res.Err -> ui { submit.isEnabled = true; err.showError(r.msg) }
+                            is Res.Ok -> ui { submitDone(); notice.showNotice("Check your email for a password reset link.") }
+                            is Res.Err -> ui {
+                                submitDone()
+                                val m = r.msg
+                                if (m.contains("rate", ignoreCase = true) || m.contains("too many", ignoreCase = true) || m.contains("exceeded", ignoreCase = true)) {
+                                    err.showError("Supabase can only send a couple of reset emails per hour — wait about 30 minutes and try again.")
+                                } else {
+                                    err.showError(m)
+                                }
+                            }
                         }
                     }
                     else -> {
                         when (val r = act.supa.signIn(email, pass)) {
                             is Res.Ok -> ui {
-                                submit.isEnabled = true
+                                submitDone()
                                 act.loadProfileThen { act.replaceAll(GroupsScreen(act)) }
                             }
-                            is Res.Err -> ui { submit.isEnabled = true; err.showError(r.msg) }
+                            is Res.Err -> ui { submitDone(); err.showError(r.msg) }
                         }
                     }
                 }
@@ -162,4 +190,8 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
     }
 
     override fun onShow() {}
+
+    override fun refreshDisplay() {
+        root = null
+    }
 }

@@ -270,9 +270,13 @@ fun avatarInitials(name: String): String {
 }
 
 fun avatarColor(name: String): Int {
+    // Unsigned 32-bit hash, exactly like the web (h = (h*31 + code) >>> 0):
+    // keep all 32 bits — masking bit 31 off changes the colour for names
+    // whose hash has the top bit set (e.g. "Matt Bennett").
     var h = 0
     for (ch in name) h = h * 31 + ch.code
-    return AVATAR_COLORS[(h and 0x7fffffff) % AVATAR_COLORS.size]
+    val idx = ((h.toLong() and 0xFFFFFFFFL) % AVATAR_COLORS.size).toInt()
+    return AVATAR_COLORS[idx]
 }
 
 private val avatarBitmapCache = HashMap<String, android.graphics.Bitmap>()
@@ -350,34 +354,42 @@ fun downscaleAvatar(ctx: Context, uri: android.net.Uri): ByteArray? {
     }
 }
 
-/** A row of toggle buttons (segmented control). Returns the layout; selection handled by caller. */
+/** A row of toggle buttons (segmented control). Returns the layout; selection handled by caller.
+ * Buttons restyle on every tap (selected = accent fill, others = surface). */
 fun Context.segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout {    val row = LinearLayout(this)
     row.orientation = LinearLayout.HORIZONTAL
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, 0, 0, dp(4))
     row.layoutParams = lp
+    val buttons = ArrayList<Button>()
+    fun restyle(sel: Int) {
+        buttons.forEachIndexed { i, b ->
+            val bg = GradientDrawable()
+            if (i == sel) {
+                bg.setColor(Theme.accent)
+                b.setTextColor(Color.WHITE)
+            } else {
+                bg.setColor(Theme.surface)
+                b.setTextColor(Theme.text)
+            }
+            bg.setStroke(dp(1), Theme.accent)
+            bg.cornerRadius = dp(8).toFloat()
+            b.background = bg
+        }
+    }
     options.forEachIndexed { i, label ->
         val b = Button(this)
         b.text = label
         b.isAllCaps = false
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(14f))
-        val bg = GradientDrawable()
-        if (i == selected) {
-            bg.setColor(Theme.accent)
-            b.setTextColor(Color.WHITE)
-        } else {
-            bg.setColor(Theme.surface)
-            b.setTextColor(Theme.text)
-        }
-        bg.setStroke(dp(1), Theme.accent)
-        bg.cornerRadius = dp(8).toFloat()
-        b.background = bg
         val llp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         llp.setMargins(if (i == 0) 0 else dp(4), 0, 0, 0)
         b.layoutParams = llp
-        b.setOnClickListener { onPick(i) }
+        b.setOnClickListener { restyle(i); onPick(i) }
+        buttons.add(b)
         row.addView(b)
     }
+    restyle(selected)
     return row
 }
 
@@ -535,13 +547,21 @@ fun Context.progressBar(progress: Float, heightDp: Int = 10, fillColor: Int = Th
 }
 
 /** Weight-over-time line chart: accent polyline + dots + faint area fill.
- * Points are display-unit weights, oldest first. */
+ * Points are display-unit weights, oldest first. Draws the max-value
+ * label and the first/last date labels, like the web chart. */
 class WeightChartView(ctx: Context) : View(ctx) {
     var points: List<Double> = emptyList()
         set(value) {
             field = value
             invalidate()
         }
+    /** ISO dates (YYYY-MM-DD) matching [points], oldest first. */
+    var dates: List<String> = emptyList()
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var unit: String = "lbs"
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Int): Float = v * density
@@ -565,6 +585,11 @@ class WeightChartView(ctx: Context) : View(ctx) {
         style = android.graphics.Paint.Style.FILL
         isAntiAlias = true
     }
+    private val labelPaint = android.graphics.Paint().apply {
+        color = Theme.muted
+        textSize = dp(11)
+        isAntiAlias = true
+    }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
@@ -574,24 +599,34 @@ class WeightChartView(ctx: Context) : View(ctx) {
         val span = (max - min).takeIf { it > 0 } ?: 1.0
         val lo = min - span * 0.15
         val hi = max + span * 0.15
-        val pad = dp(16)
-        val w = width - 2 * pad
-        val h = height - 2 * pad
+        val padX = dp(8)
+        val padTop = dp(20)
+        val padBottom = dp(28)
+        val w = width - 2 * padX
+        val h = height - padTop - padBottom
         if (w <= 0 || h <= 0) return
-        fun x(i: Int) = pad + w * i / (points.size - 1)
-        fun y(v: Double) = pad + h * (1 - (v - lo) / (hi - lo)).toFloat()
+        fun x(i: Int) = padX + w * i / (points.size - 1)
+        fun y(v: Double) = padTop + h * (1 - (v - lo) / (hi - lo)).toFloat()
         val path = android.graphics.Path()
         points.forEachIndexed { i, v ->
             if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v))
         }
         val area = android.graphics.Path(path)
-        area.lineTo(x(points.size - 1), pad + h)
-        area.lineTo(x(0), pad + h)
+        area.lineTo(x(points.size - 1), padTop + h)
+        area.lineTo(x(0), padTop + h)
         area.close()
         canvas.drawPath(area, fillPaint)
         canvas.drawPath(path, linePaint)
         points.forEachIndexed { i, v ->
             canvas.drawCircle(x(i), y(v), dp(if (points.size > 40) 2 else 3), dotPaint)
+        }
+        // Max-value label above the highest point, first/last dates below.
+        canvas.drawText("${String.format("%.1f", max)} $unit", padX, y(max) - dp(6), labelPaint)
+        if (dates.size == points.size && dates.isNotEmpty()) {
+            val baseline = padTop + h + dp(18)
+            canvas.drawText(formatDate(dates.first()), padX, baseline, labelPaint)
+            val last = formatDate(dates.last())
+            canvas.drawText(last, padX + w - labelPaint.measureText(last), baseline, labelPaint)
         }
     }
 }

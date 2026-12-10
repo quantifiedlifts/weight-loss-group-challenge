@@ -37,10 +37,32 @@ class Supa(ctx: Context) {
         private set
     var expiresAtMs: Long = prefs.getLong("expires_at_ms", 0)
         private set
-    var userId: String? = prefs.getString("user_id", null)
-        private set
+    // The login token is the source of truth for the user id: the `sub`
+    // claim inside the JWT. A separately stored id can drift from the
+    // token (Bug 3 — group creation rejected by RLS because admin_id no
+    // longer matched the signed-in user), so every read of userId decodes
+    // the live token first and only falls back to the stored id when
+    // there is no token (e.g. a legacy session before a refresh).
+    private var storedUserId: String? = prefs.getString("user_id", null)
+    val userId: String? get() = jwtSub(accessToken) ?: storedUserId
     var email: String? = prefs.getString("email", null)
         private set
+
+    /** Decode the `sub` claim from a JWT access token (base64url middle
+     * segment — no crypto needed, the signature is not verified here). */
+    fun jwtSub(token: String?): String? {
+        if (token.isNullOrBlank()) return null
+        return try {
+            val parts = token.split(".")
+            if (parts.size < 2) return null
+            var b64 = parts[1].replace('-', '+').replace('_', '/')
+            while (b64.length % 4 != 0) b64 += "="
+            val json = String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Charsets.UTF_8)
+            JSONObject(json).optString("sub", null)?.takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     val signedIn: Boolean get() = accessToken != null && userId != null
 
@@ -49,13 +71,13 @@ class Supa(ctx: Context) {
             .putString("access_token", accessToken)
             .putString("refresh_token", refreshToken)
             .putLong("expires_at_ms", expiresAtMs)
-            .putString("user_id", userId)
+            .putString("user_id", storedUserId)
             .putString("email", email)
             .apply()
     }
 
     fun clearSession() {
-        accessToken = null; refreshToken = null; expiresAtMs = 0; userId = null; email = null
+        accessToken = null; refreshToken = null; expiresAtMs = 0; storedUserId = null; email = null
         prefs.edit().clear().apply()
     }
 
@@ -66,8 +88,10 @@ class Supa(ctx: Context) {
         expiresAtMs = System.currentTimeMillis() + expiresIn * 1000
         val u = j.optJSONObject("user")
         if (u != null) {
-            userId = u.optString("id", null)
+            storedUserId = jwtSub(accessToken) ?: u.optString("id", null)
             email = u.optString("email", null)
+        } else {
+            storedUserId = jwtSub(accessToken) ?: storedUserId
         }
         saveSession()
     }
@@ -206,9 +230,73 @@ class Supa(ctx: Context) {
 
     fun resetPassword(emailIn: String): Res<Unit> {
         val body = JSONObject().put("email", emailIn)
+            .put("redirect_to", "https://weightlossgroupchallenge.com/reset-password")
         val (code, resp) = http("POST", "$baseUrl/auth/v1/recover", body.toString(), emptyMap())
         if (code !in 200..299) return Res.Err(errMsg(resp, "Could not send the reset email."))
         return Res.Ok(Unit)
+    }
+
+    /** Set the session from a password-recovery link's tokens (implicit
+     * flow: #access_token / #refresh_token, type=recovery). The user id
+     * comes from the token's `sub` claim, as everywhere else. */
+    fun setRecoverySession(accessTokenIn: String, refreshTokenIn: String?): Boolean {
+        return try {
+            val sub = jwtSub(accessTokenIn) ?: return false
+            accessToken = accessTokenIn
+            refreshToken = refreshTokenIn
+            expiresAtMs = System.currentTimeMillis() + 3600 * 1000
+            storedUserId = sub
+            saveSession()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Exchange a PKCE `?code=` recovery code for a session. Returns
+     * false when no verifier was registered for the code (e.g. the link
+     * was requested from another client) — the caller then shows the
+     * recovery error instead of silently dropping the user. */
+    fun exchangeRecoveryCode(code: String): Res<Unit> {
+        val body = JSONObject().put("auth_code", code)
+        val (httpCode, resp) = http(
+            "POST", "$baseUrl/auth/v1/token?grant_type=pkce", body.toString(), emptyMap()
+        )
+        if (httpCode !in 200..299) return Res.Err(errMsg(resp, "That reset link could not be used — request a new reset email."))
+        return try {
+            applySessionJson(JSONObject(resp))
+            Res.Ok(Unit)
+        } catch (e: Exception) {
+            Res.Err("That reset link could not be used — request a new reset email.")
+        }
+    }
+
+    /** Exact row count for a PostgREST query (Prefer: count=exact, read
+     * the total off the Content-Range header). No row cap, unlike
+     * fetching a page and taking .size. */
+    fun countRows(table: String, query: String): Res<Int> {
+        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        return try {
+            val url = URL("$baseUrl/rest/v1/$table" + if (query.isNotEmpty()) "?$query" else "")
+            val c = url.openConnection() as HttpURLConnection
+            c.requestMethod = "GET"
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.setRequestProperty("apikey", anonKey)
+            c.setRequestProperty("Authorization", "Bearer $accessToken")
+            c.setRequestProperty("Prefer", "count=exact")
+            val code = c.responseCode
+            val range = c.getHeaderField("Content-Range") ?: ""
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.readText() ?: ""
+            c.disconnect()
+            if (code !in 200..299) return Res.Err(errMsg(text, "Request failed ($code)."))
+            val total = range.substringAfter("/", "").toIntOrNull()
+            if (total != null) Res.Ok(total)
+            else Res.Err("Unexpected response from the server.")
+        } catch (e: Exception) {
+            Res.Err("Could not reach the server. Check your connection.")
+        }
     }
 
     fun signOut() {

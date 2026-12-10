@@ -37,6 +37,11 @@ class ProfileScreen(private val act: MainActivity) : Screen {
         load()
     }
 
+    override fun refreshDisplay() {
+        root = null
+        soloScreen?.refreshDisplay()
+    }
+
     private fun stopTicking() {
         tickRunnable?.let { tickHandler?.removeCallbacks(it) }
         tickHandler = null
@@ -70,13 +75,15 @@ class ProfileScreen(private val act: MainActivity) : Screen {
             // Live status: latest check-in + check-in count.
             val lastCiRes = act.api.latestCheckInFor(act.api.uid)
             val lastCi = if (lastCiRes is Res.Ok) lastCiRes.v else null
-            val ciFeedRes = act.api.checkInsFeed(listOf(act.api.uid), 1000)
-            val checkInCount = if (ciFeedRes is Res.Ok) ciFeedRes.v.size else 0
+            val ciCountRes = act.api.checkInCount(act.api.uid)
+            val checkInCount = if (ciCountRes is Res.Ok) ciCountRes.v else 0
             // Follows (008): incoming requests + my followers, with names.
             val reqRes = act.api.listFollowRequests()
             val requests = if (reqRes is Res.Ok) reqRes.v else emptyList()
+            val reqErrMsg = if (reqRes is Res.Err) reqRes.msg else null
             val folRes = act.api.listFollowers()
             val followers = if (folRes is Res.Ok) folRes.v else emptyList()
+            val folErrMsg = if (folRes is Res.Err) folRes.msg else null
             val followProfsRes = act.api.profilesFor(
                 (requests.map { it.followerId } + followers.map { it.followerId }).distinct()
             )
@@ -111,6 +118,14 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 // On-screen way out (was system-back only): back to My Groups.
                 col.addView(act.linkBtn("← My Groups") { act.pop() })
 
+                // Hero refs the edit form updates live (#4) + the fasting
+                // badge the ticker updates (#7).
+                var heroNameTv: TextView? = null
+                var heroFastBadge: TextView? = null
+                var heroCheckInBadge: TextView? = null
+                var heroTotalValueTv: TextView? = null
+                var heroCurrentValueTv: TextView? = null
+
                 // ---- Hero: avatar, name, live status, headline numbers, goal. ----
                 val heroCard = act.card()
                 val heroRow = act.row()
@@ -120,21 +135,26 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 val nameLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 nameCol.layoutParams = nameLp
                 val nameTv = TextView(act)
+                heroNameTv = nameTv
                 nameTv.text = p.displayName
                 nameTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Display.sp(24f))
                 nameTv.setTypeface(null, android.graphics.Typeface.BOLD)
                 nameTv.setTextColor(Theme.text)
                 nameCol.addView(nameTv)
-                val liveBadges = ArrayList<String>()
+                val liveBadges = ArrayList<TextView>()
                 if (lastCi != null && isLiveCheckIn(lastCi.checkedInAt)) {
-                    liveBadges.add("${activityEmoji(lastCi.activity)} ${activityLabel(lastCi.activity)} · ${timeAgo(lastCi.checkedInAt)}")
+                    val b = act.badge("${activityEmoji(lastCi.activity)} ${activityLabel(lastCi.activity)} · ${timeAgo(lastCi.checkedInAt)}", true)
+                    heroCheckInBadge = b
+                    liveBadges.add(b)
                 }
                 if (openFast != null) {
-                    liveBadges.add("⏱️ Fasting ${formatElapsedShort(openFast.startedAt)}")
+                    val b = act.badge("⏱️ Fasting ${formatElapsedShort(openFast.startedAt)}", true)
+                    heroFastBadge = b
+                    liveBadges.add(b)
                 }
                 if (liveBadges.isNotEmpty()) {
                     val badgeRow = act.row()
-                    for (b in liveBadges) badgeRow.addView(act.badge(b, true))
+                    for (b in liveBadges) badgeRow.addView(b)
                     nameCol.addView(badgeRow)
                 }
                 heroRow.addView(nameCol)
@@ -146,6 +166,8 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     val s1 = act.heroStat("$pctSign${String.format("%.1f", kotlin.math.abs(pctLost))}%", "lost", true)
                     val s2 = act.heroStat("$totalSign${String.format("%.1f", kotlin.math.abs(totalLost))} $unitPref", "total lost")
                     val s3 = act.heroStat(formatWeight(latestW.weightKg, unitPref), "current")
+                    heroTotalValueTv = s2.getChildAt(0) as? TextView
+                    heroCurrentValueTv = s3.getChildAt(0) as? TextView
                     for (s in listOf(s1, s2, s3)) {
                         s.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         statsRow.addView(s)
@@ -167,7 +189,12 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     goalMain.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     goalMain.addView(act.body("−${String.format("%.1f", kotlin.math.abs(pctLost))}% of your −${String.format("%.1f", goalPct)}% goal", 14f, true))
                     goalRow.addView(goalMain)
-                    goalRow.addView(act.body("${Math.round(goalProgress * 100)}% there", 14f, true))
+                    val goalPctView = act.body("${Math.round(goalProgress * 100)}% there", 14f, true)
+                    goalPctView.layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    goalRow.addView(goalPctView)
                     heroCard.addView(goalRow)
                     heroCard.addView(act.progressBar(goalProgress, 10))
                 }
@@ -179,6 +206,8 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 if (soloW.size >= 2) {
                     val chart = WeightChartView(act)
                     chart.points = soloW.map { w -> w.weightKg * (if (unitPref == "kg") 1.0 else LB_PER_KG) }
+                    chart.dates = soloW.map { it.weighedOn }
+                    chart.unit = unitPref
                     chart.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, act.dp(180))
                     journeyCard.addView(chart)
                     journeyCard.addView(act.sub("${formatWeight(soloW.first().weightKg, unitPref)} → ${formatWeight(soloW.last().weightKg, unitPref)} · ${soloW.size} weigh-ins"))
@@ -272,6 +301,10 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                             "$sign${String.format("%.1f", kotlin.math.abs(down))} $unit"
                         }
                         val changeView = act.body(changeText, 14f, true)
+                        changeView.layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        )
                         changeView.setTextColor(
                             if (down == null || down == 0.0) Theme.muted
                             else if (down > 0) Theme.accent
@@ -328,38 +361,127 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     act.pickImage { uri ->
                         if (uri == null) return@pickImage
                         chooseBtn.isEnabled = false
+                        chooseBtn.text = "Uploading…"
                         bg {
                             val bytes = downscaleAvatar(act, uri)
                             if (bytes == null) {
-                                ui { chooseBtn.isEnabled = true; err.showError("Could not read that photo.") }
+                                ui { chooseBtn.isEnabled = true; chooseBtn.text = "Choose photo"; err.showError("That file is not a photo the browser can read.") }
                                 return@bg
                             }
                             when (val up = act.supa.uploadAvatar(bytes)) {
                                 is Res.Ok -> when (val r = act.api.updateAvatarUrl(up.v)) {
                                     is Res.Ok -> ui { notice.showNotice("Photo updated."); load() }
-                                    is Res.Err -> ui { chooseBtn.isEnabled = true; err.showError(r.msg) }
+                                    is Res.Err -> ui { chooseBtn.isEnabled = true; chooseBtn.text = "Choose photo"; err.showError(r.msg) }
                                 }
-                                is Res.Err -> ui { chooseBtn.isEnabled = true; err.showError(up.msg) }
+                                is Res.Err -> ui { chooseBtn.isEnabled = true; chooseBtn.text = "Choose photo"; err.showError("Could not process that photo.") }
                             }
                         }
                     }
                 }
+                // #2: inputs are prefilled with real values (setText), not
+                // hints — untouched fields still save their stored values.
                 card.addView(act.label("Display name"))
-                val nameInput = act.input(p.displayName)
+                val nameInput = act.input("How the group sees you")
+                nameInput.setText(p.displayName)
                 card.addView(nameInput)
-                card.addView(act.label("Height (cm)"))
-                val heightInput = act.input(if (p.heightCm != null) p.heightCm.toString() else "e.g. 190", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-                card.addView(heightInput)
-                card.addView(act.label("Units"))
-                var unitPrefState = p.unitPref
-                card.addView(act.segmented(listOf("lbs", "kg"), if (p.unitPref == "kg") 1 else 0) { i ->
-                    unitPrefState = listOf("lbs", "kg")[i]
+                // #4: the hero name follows what is typed, live.
+                nameInput.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
+                        val typed = s?.toString()?.trim() ?: ""
+                        heroNameTv?.text = if (typed.isBlank()) p.displayName else typed
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
                 })
-                card.addView(act.label("Goal weight"))
+                var unitPrefState = p.unitPref
+                // Height (D2): lbs -> two small ft + in fields; kg -> one cm
+                // field. Stored as cm in profiles.height_cm; decimal inches
+                // so 6 ft 3 in = 190.5 cm round-trips exactly.
+                val heightLabel = act.label(if (unitPrefState == "lbs") "Height (ft/in)" else "Height (cm)")
+                card.addView(heightLabel)
+                val heightBox = LinearLayout(act)
+                heightBox.orientation = LinearLayout.VERTICAL
+                card.addView(heightBox)
+                var ftInput: android.widget.EditText? = null
+                var inInput: android.widget.EditText? = null
+                var cmInput: android.widget.EditText? = null
+                fun rebuildHeight(prefillCm: Double?) {
+                    heightBox.removeAllViews()
+                    ftInput = null
+                    inInput = null
+                    cmInput = null
+                    if (unitPrefState == "lbs") {
+                        val row = act.row()
+                        val ftIn = prefillCm?.let { cmToFtIn(it) }
+                        ftInput = act.input("", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+                        ftInput!!.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        if (ftIn != null) ftInput!!.setText(ftIn.first.toString())
+                        row.addView(ftInput)
+                        val ftTag = act.body("ft", 15f)
+                        ftTag.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        row.addView(ftTag)
+                        inInput = act.input("", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+                        inInput!!.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        if (ftIn != null) inInput!!.setText(formatInches(ftIn.second))
+                        row.addView(inInput)
+                        val inTag = act.body("in", 15f)
+                        inTag.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        row.addView(inTag)
+                        heightBox.addView(row)
+                    } else {
+                        cmInput = act.input("e.g. 190", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+                        if (prefillCm != null) cmInput!!.setText(String.format("%.1f", prefillCm))
+                        heightBox.addView(cmInput)
+                    }
+                }
+                /** Current height in cm from whichever fields are showing; null when both empty. */
+                fun heightCmFromInputs(): Double? {
+                    if (unitPrefState == "lbs") {
+                        val ftRaw = ftInput?.text.toString().trim()
+                        val inRaw = inInput?.text.toString().trim()
+                        if (ftRaw.isEmpty() && inRaw.isEmpty()) return null
+                        val ft = ftRaw.toDoubleOrNull() ?: return Double.NaN
+                        val inches = if (inRaw.isEmpty()) 0.0 else (inRaw.toDoubleOrNull() ?: return Double.NaN)
+                        return ftInToCm(ft, inches)
+                    }
+                    val raw = cmInput?.text.toString()?.trim() ?: ""
+                    if (raw.isEmpty()) return null
+                    return raw.toDoubleOrNull() ?: Double.NaN
+                }
+                rebuildHeight(p.heightCm)
+                card.addView(act.label("Units"))
+                // #6: goal label carries the unit; #4: hero units follow the toggle live.
+                val goalLabel = act.label("Goal weight ($unitPrefState)")
                 val goalInput = act.input(
-                    if (p.goalWeightKg != null) String.format("%.1f", kgToDisplay(p.goalWeightKg, p.unitPref)) else "Leave empty if you haven’t set one",
+                    "Leave empty if you haven’t set one",
                     InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                 )
+                if (p.goalWeightKg != null) goalInput.setText(String.format("%.1f", kgToDisplay(p.goalWeightKg, p.unitPref)))
+                fun updateHeroUnits() {
+                    if (totalLostKg != null) {
+                        val total = totalLostKg * (if (unitPrefState == "kg") 1.0 else LB_PER_KG)
+                        val sign = if (total > 0) "−" else if (total < 0) "+" else ""
+                        heroTotalValueTv?.text = "$sign${String.format("%.1f", kotlin.math.abs(total))} $unitPrefState"
+                    }
+                    if (latestW != null) {
+                        heroCurrentValueTv?.text = formatWeight(latestW.weightKg, unitPrefState)
+                    }
+                }
+                card.addView(act.segmented(listOf("lbs", "kg"), if (p.unitPref == "kg") 1 else 0) { i ->
+                    val newUnits = listOf("lbs", "kg")[i]
+                    if (newUnits != unitPrefState) {
+                        // Switching units converts the entered value instead of clearing it.
+                        val curHeightCm = heightCmFromInputs()?.takeIf { !it.isNaN() }
+                        val goalKg = goalInput.text.toString().trim().toDoubleOrNull()?.let { displayToKg(it, unitPrefState) }
+                        unitPrefState = newUnits
+                        heightLabel.text = if (unitPrefState == "lbs") "Height (ft/in)" else "Height (cm)"
+                        rebuildHeight(curHeightCm)
+                        goalLabel.text = "Goal weight ($unitPrefState)"
+                        if (goalKg != null) goalInput.setText(String.format("%.1f", kgToDisplay(goalKg, unitPrefState)))
+                        updateHeroUnits()
+                    }
+                })
+                card.addView(goalLabel)
                 card.addView(goalInput)
                 val saveBtn = act.primaryBtn("Save profile") {}
                 card.addView(saveBtn)
@@ -369,10 +491,17 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                         err.showError("Display name can’t be empty.")
                         return@setOnClickListener
                     }
-                    val height = heightInput.text.toString().trim().toDoubleOrNull()
-                    if (heightInput.text.toString().trim().isNotEmpty() && (height == null || height <= 0)) {
+                    val height = heightCmFromInputs()
+                    if (height != null && (height.isNaN() || height <= 0)) {
                         err.showError("Height must be a number above zero.")
                         return@setOnClickListener
+                    }
+                    if (unitPrefState == "lbs") {
+                        val inches = inInput?.text.toString().trim().toDoubleOrNull()
+                        if (inches != null && (inches < 0 || inches >= 12)) {
+                            err.showError("Inches must be between 0 and 12.")
+                            return@setOnClickListener
+                        }
                     }
                     val goal = goalInput.text.toString().trim().toDoubleOrNull()
                     if (goalInput.text.toString().trim().isNotEmpty() && (goal == null || goal <= 0)) {
@@ -384,7 +513,8 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     saveBtn.isEnabled = false
                     bg {
                         val goalKg = if (goal == null) null else Math.round(displayToKg(goal, unitPrefState) * 100) / 100.0
-                        when (val r = act.api.updateProfile(name, height, goalKg, unitPrefState)) {
+                        val heightRounded = if (height == null) null else Math.round(height * 10) / 10.0
+                        when (val r = act.api.updateProfile(name, heightRounded, goalKg, unitPrefState)) {
                             is Res.Ok -> ui {
                                 saveBtn.isEnabled = true
                                 notice.showNotice("Profile saved.")
@@ -400,13 +530,24 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 val followCodeCard = act.card()
                 followCodeCard.addView(act.title("My follow code", 17f))
                 followCodeCard.addView(act.sub("Share this code with friends so they can follow you — no group needed. Every follow is a request until you accept it, so nobody sees your progress unless you say yes."))
+                val codeErr = act.errorBox()
+                followCodeCard.addView(codeErr)
                 if (p.followCode != null) {
-                    followCodeCard.addView(act.body(p.followCode, 22f, true))
-                    followCodeCard.addView(act.secondaryBtn("Copy code") {
-                        val clipboard = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Follow code", p.followCode))
-                        act.toast("Follow code copied.")
-                    })
+                    val codeTv = act.body(p.followCode, 24f, true)
+                    codeTv.letterSpacing = 2f
+                    followCodeCard.addView(codeTv)
+                    val copyCodeBtn = act.secondaryBtn("Copy code") {}
+                    copyCodeBtn.setOnClickListener {
+                        try {
+                            val clipboard = act.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Follow code", p.followCode))
+                            copyCodeBtn.text = "Copied"
+                            copyCodeBtn.postDelayed({ copyCodeBtn.text = "Copy code" }, 2000)
+                        } catch (e: Exception) {
+                            codeErr.showError("Could not copy — copy the code manually.")
+                        }
+                    }
+                    followCodeCard.addView(copyCodeBtn)
                 } else {
                     followCodeCard.addView(act.sub("No follow code yet — it appears here once your profile is set up."))
                 }
@@ -415,7 +556,11 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 // Follow requests (008): accept or decline.
                 val reqCard = act.card()
                 reqCard.addView(act.title("Follow requests", 17f))
-                if (requests.isEmpty()) {
+                val reqErr = act.errorBox()
+                reqCard.addView(reqErr)
+                if (reqErrMsg != null) {
+                    reqErr.showError(reqErrMsg)
+                } else if (requests.isEmpty()) {
                     reqCard.addView(act.sub("No follow requests right now."))
                 }
                 for (req in requests) {
@@ -427,22 +572,34 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     main.addView(act.body(name, 15f, true))
                     main.addView(act.sub("Wants to follow you", 13f))
                     row.addView(main)
-                    row.addView(act.linkBtn("Decline") {
+                    val declineBtn = act.secondaryBtn("Decline") {}
+                    declineBtn.layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    declineBtn.setOnClickListener {
                         bg {
                             when (val r = act.api.deleteFollow(req.id)) {
                                 is Res.Ok -> ui { load() }
-                                is Res.Err -> ui { err.showError(r.msg) }
+                                is Res.Err -> ui { reqErr.showError(r.msg) }
                             }
                         }
-                    })
-                    row.addView(act.linkBtn("Accept") {
+                    }
+                    row.addView(declineBtn)
+                    val acceptBtn = act.primaryBtn("Accept") {}
+                    acceptBtn.layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    acceptBtn.setOnClickListener {
                         bg {
                             when (val r = act.api.acceptFollow(req.id)) {
                                 is Res.Ok -> ui { load() }
-                                is Res.Err -> ui { err.showError(r.msg) }
+                                is Res.Err -> ui { reqErr.showError(r.msg) }
                             }
                         }
-                    })
+                    }
+                    row.addView(acceptBtn)
                     reqCard.addView(row)
                 }
                 col.addView(reqCard)
@@ -450,7 +607,11 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 // My followers (008): remove someone who follows me.
                 val folCard = act.card()
                 folCard.addView(act.title("My followers", 17f))
-                if (followers.isEmpty()) {
+                val folErr = act.errorBox()
+                folCard.addView(folErr)
+                if (folErrMsg != null) {
+                    folErr.showError(folErrMsg)
+                } else if (followers.isEmpty()) {
                     folCard.addView(act.sub("Nobody follows you yet."))
                 }
                 for (f in followers) {
@@ -466,7 +627,7 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                         bg {
                             when (val r = act.api.deleteFollow(f.id)) {
                                 is Res.Ok -> ui { load() }
-                                is Res.Err -> ui { err.showError(r.msg) }
+                                is Res.Err -> ui { folErr.showError(r.msg) }
                             }
                         }
                     })
@@ -578,6 +739,10 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                         override fun run() {
                             if (fast != null) {
                                 timerTv.text = formatElapsed(fast!!.startedAt)
+                                heroFastBadge?.text = "⏱️ Fasting ${formatElapsedShort(fast!!.startedAt)}"
+                                if (lastCi != null && isLiveCheckIn(lastCi.checkedInAt)) {
+                                    heroCheckInBadge?.text = "${activityEmoji(lastCi.activity)} ${activityLabel(lastCi.activity)} · ${timeAgo(lastCi.checkedInAt)}"
+                                }
                                 h.postDelayed(this, 1000)
                             }
                         }

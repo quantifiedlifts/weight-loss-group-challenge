@@ -9,7 +9,7 @@ import { formatElapsed } from '../lib/units'
  * elapsed timer ticking on screen. The open fast also drives the
  * leaderboard fasting badge via the member_status view.
  */
-export default function FastingClock({ user }: { user: User }) {
+export default function FastingClock({ user, onFastChange }: { user: User; onFastChange?: () => void }) {
   const [openFast, setOpenFast] = useState<Fast | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -59,6 +59,7 @@ export default function FastingClock({ user }: { user: User }) {
     }
     setOpenFast(data as Fast)
     setNowMs(Date.now())
+    onFastChange?.()
   }
 
   async function stopFast() {
@@ -76,6 +77,7 @@ export default function FastingClock({ user }: { user: User }) {
       return
     }
     setOpenFast(null)
+    onFastChange?.()
   }
 
   if (loading) return <p className="muted">Loading fast…</p>

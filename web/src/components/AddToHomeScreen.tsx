@@ -7,7 +7,7 @@ function isMobileBrowser(): boolean {
   return /iphone|ipad|ipod|android/i.test(navigator.userAgent)
 }
 
-function isStandalone(): boolean {
+export function isStandalone(): boolean {
   if (typeof window === 'undefined') return false
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
@@ -15,8 +15,29 @@ function isStandalone(): boolean {
   )
 }
 
-function isIOS(): boolean {
-  return /iphone|ipad|ipod/i.test(navigator.userAgent)
+/**
+ * iOS detection, robust for iPadOS 13+: iPads report as Mac
+ * (platform MacIntel) but still have touch points.
+ */
+export function isIOS(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return (
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  )
+}
+
+/**
+ * True when the iOS browser is Safari itself. Chrome (CriOS) and
+ * Firefox (FxiOS) on iOS cannot Add to Home Screen.
+ */
+export function isSafariOnIOS(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return (
+    !/crios|fxios/i.test(navigator.userAgent) &&
+    typeof navigator.vendor === 'string' &&
+    navigator.vendor.includes('Apple')
+  )
 }
 
 /**

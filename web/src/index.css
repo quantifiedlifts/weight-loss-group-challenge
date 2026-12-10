@@ -106,9 +106,9 @@ header.app-header {
 }
 
 header.app-header h1 {
-  font-size: calc(20px * var(--fs, 1));
+  font-size: calc(22px * var(--fs, 1));
   margin: 0;
-  letter-spacing: 0.2px;
+  letter-spacing: -0.2px;
 }
 
 header.app-header h1 span {
@@ -127,15 +127,16 @@ header.app-header h1 span {
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px;
+  border-radius: 14px;
+  padding: 18px;
   margin-bottom: 16px;
-  box-shadow: 0 1px 2px rgba(24, 36, 32, 0.05);
+  box-shadow: 0 1px 3px rgba(24, 36, 32, 0.06), 0 1px 2px rgba(24, 36, 32, 0.04);
 }
 
 .card h2 {
   margin: 0 0 12px;
-  font-size: calc(18px * var(--fs, 1));
+  font-size: calc(19px * var(--fs, 1));
+  letter-spacing: -0.2px;
 }
 
 .card h3 {
@@ -213,12 +214,17 @@ textarea {
   background: var(--accent);
   color: #fff;
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 13px 16px;
   font-size: calc(16px * var(--fs, 1));
   font-weight: 600;
   cursor: pointer;
   margin-top: 16px;
+  transition: background-color 0.15s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .btn:hover:not(:disabled) {
@@ -314,10 +320,12 @@ textarea {
   cursor: pointer;
   font-family: inherit;
   box-shadow: 0 1px 2px rgba(24, 36, 32, 0.05);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .list-row:hover {
   border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(24, 36, 32, 0.08);
 }
 
 .list-row .row-title {
@@ -336,11 +344,12 @@ textarea {
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 3px 10px;
   font-size: calc(13px * var(--fs, 1));
   color: var(--muted);
   margin-right: 6px;
   margin-top: 4px;
+  white-space: nowrap;
 }
 
 .badge.accent {
@@ -459,11 +468,16 @@ textarea {
 
 .leader-rank {
   flex: 0 0 28px;
-  font-size: calc(18px * var(--fs, 1));
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+  font-size: calc(16px * var(--fs, 1));
   font-weight: 700;
   color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 50%;
   text-align: center;
-  padding-top: 2px;
+  padding-top: 0;
 }
 
 .leader-main {
@@ -604,6 +618,7 @@ textarea {
   padding: 8px 0;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(24, 36, 32, 0.04);
 }
 
 .landing-nav::-webkit-scrollbar {
@@ -641,21 +656,48 @@ textarea {
 }
 
 .hero h2 {
-  font-size: calc(24px * var(--fs, 1));
-  line-height: 1.25;
+  font-size: calc(28px * var(--fs, 1));
+  line-height: 1.2;
+  letter-spacing: -0.4px;
+}
+
+.hero p {
+  margin: 12px 0 0;
 }
 
 .steps {
   margin: 0;
-  padding-left: 20px;
+  padding-left: 0;
+  list-style: none;
+  counter-reset: step;
 }
 
 .steps li {
-  margin-bottom: 12px;
+  counter-increment: step;
+  position: relative;
+  padding-left: 44px;
+  margin-bottom: 16px;
+  min-height: 32px;
 }
 
 .steps li:last-child {
   margin-bottom: 0;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  line-height: 30px;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: calc(15px * var(--fs, 1));
 }
 
 #faq details {
@@ -694,6 +736,13 @@ textarea {
   margin-top: 16px;
 }
 
+.stat-row.stat-band {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 8px;
+}
+
 .stat {
   flex: 1;
   min-width: 0;
@@ -702,10 +751,242 @@ textarea {
 
 .stat strong {
   display: block;
-  font-size: calc(20px * var(--fs, 1));
+  font-size: calc(22px * var(--fs, 1));
+  color: var(--accent-dark);
+  letter-spacing: -0.3px;
 }
 
 .stat span {
   font-size: calc(12px * var(--fs, 1));
   color: var(--muted);
+}
+
+/* Feature list — green check bullets, no default list chrome. */
+.feature-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-list li {
+  position: relative;
+  padding-left: 28px;
+  margin-bottom: 12px;
+}
+
+.feature-list li:last-child {
+  margin-bottom: 0;
+}
+
+.feature-list li::before {
+  content: '✓';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Green-tinted card (Wealthsimple pot card). */
+.card-accent {
+  background: var(--accent-soft);
+  border-color: #bcdcc6;
+}
+
+html[data-theme='dark'] .card-accent {
+  border-color: #2c5a40;
+}
+
+/* Big rank number on the group home "Your rank" card. */
+.rank-hero {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.rank-hero strong {
+  font-size: calc(34px * var(--fs, 1));
+  color: var(--accent);
+  letter-spacing: -0.5px;
+  line-height: 1;
+}
+
+.rank-hero span {
+  font-size: calc(15px * var(--fs, 1));
+}
+
+/* Weigh-in weight input — big and bold, it's the one thing on screen. */
+.weigh-input {
+  font-size: calc(22px * var(--fs, 1));
+  font-weight: 700;
+  padding: 14px 12px;
+}
+
+/* ---- Profile redesign ---- */
+
+.profile-hero-top {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.profile-name {
+  margin: 0;
+  font-size: calc(24px * var(--fs, 1));
+  letter-spacing: -0.3px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.live-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-top: 8px;
+}
+
+.hero-stats {
+  display: flex;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.hero-stat {
+  flex: 1;
+  min-width: 0;
+}
+
+.hero-stat strong {
+  display: block;
+  font-size: calc(26px * var(--fs, 1));
+  letter-spacing: -0.4px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.hero-stat.accent strong {
+  color: var(--accent);
+}
+
+.hero-stat span {
+  display: block;
+  font-size: calc(12px * var(--fs, 1));
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.goal-progress {
+  margin-top: 16px;
+}
+
+.goal-progress .goal-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: calc(14px * var(--fs, 1));
+  margin-bottom: 6px;
+}
+
+.progress-track {
+  height: 10px;
+  background: var(--surface-raised);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.stat-tile {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.stat-tile strong {
+  display: block;
+  font-size: calc(20px * var(--fs, 1));
+  letter-spacing: -0.3px;
+  overflow-wrap: anywhere;
+}
+
+.stat-tile span {
+  display: block;
+  font-size: calc(12px * var(--fs, 1));
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.weight-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 4px;
+}
+
+.weight-chart .chart-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.weight-chart .chart-area {
+  fill: var(--accent);
+  opacity: 0.08;
+}
+
+.weight-chart .chart-dot {
+  fill: var(--accent);
+}
+
+.weight-chart .chart-label {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.measure-bar-row {
+  margin-bottom: 14px;
+}
+
+.measure-bar-row:last-child {
+  margin-bottom: 0;
+}
+
+.measure-bar-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: calc(14px * var(--fs, 1));
+  margin-bottom: 5px;
+}
+
+.measure-bar-head strong {
+  font-weight: 600;
+}
+
+.measure-track {
+  height: 8px;
+  background: var(--surface-raised);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.measure-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
 }

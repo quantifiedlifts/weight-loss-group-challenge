@@ -336,6 +336,15 @@ class Api(val supa: Supa) {
         }
     }
 
+    /** Full journey for the profile chart: oldest first, up to 200. */
+    fun soloWeighInsAll(): Res<List<SoloWeighIn>> {
+        return when (val r = supa.restArr("GET", "solo_weigh_ins",
+            "select=*&user_id=${supa.eq(uid)}&order=weighed_on.asc&limit=200")) {
+            is Res.Ok -> Res.Ok((0 until r.v.length()).map { SoloWeighIn.fromJson(r.v.getJSONObject(it)) })
+            is Res.Err -> Res.Err(r.msg)
+        }
+    }
+
     fun submitSoloWeighIn(date: String, weightKg: Double): Res<SoloWeighIn> {
         val body = JSONObject()
             .put("user_id", uid)

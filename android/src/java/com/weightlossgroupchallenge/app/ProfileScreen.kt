@@ -4,12 +4,16 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Profile (plan §8): display name, height, goal weight, unit preference.
- * Goal % per group is shown once a starting weight exists for that group.
- * Fasting clock lives here too, with a live ticking timer.
+ * Profile — redesigned: hero card (avatar, name, headline numbers,
+ * goal progress), weight journey chart, stat tiles, measurement bars,
+ * then the working parts: edit form, follow code/requests/followers,
+ * display, change password, goal in each group, fasting clock.
+ * Everything here reads data that already exists — solo weigh-ins,
+ * solo measurements, profile check-ins, fasts.
  */
 class ProfileScreen(private val act: MainActivity) : Screen {
     private var root: View? = null
@@ -58,6 +62,14 @@ class ProfileScreen(private val act: MainActivity) : Screen {
             val openFast = if (openFastRes is Res.Ok) openFastRes.v else null
             val soloMRes = act.api.soloMeasurements()
             val soloM = if (soloMRes is Res.Ok) soloMRes.v else emptyList()
+            // Weight journey: every solo weigh-in, oldest first.
+            val soloWRes = act.api.soloWeighInsAll()
+            val soloW = if (soloWRes is Res.Ok) soloWRes.v else emptyList()
+            // Live status: latest check-in + check-in count.
+            val lastCiRes = act.api.latestCheckInFor(act.api.uid)
+            val lastCi = if (lastCiRes is Res.Ok) lastCiRes.v else null
+            val ciFeedRes = act.api.checkInsFeed(listOf(act.api.uid), 1000)
+            val checkInCount = if (ciFeedRes is Res.Ok) ciFeedRes.v.size else 0
             // Follows (008): incoming requests + my followers, with names.
             val reqRes = act.api.listFollowRequests()
             val requests = if (reqRes is Res.Ok) reqRes.v else emptyList()
@@ -69,8 +81,194 @@ class ProfileScreen(private val act: MainActivity) : Screen {
             val followProfs = if (followProfsRes is Res.Ok) followProfsRes.v.associateBy { it.id } else emptyMap()
             ui {
                 col.removeAllViews()
+                val unitPref = p.unitPref
+                val firstW = soloW.firstOrNull()
+                val latestW = soloW.lastOrNull()
+                val pctLost = if (firstW != null && latestW != null && firstW.weightKg > 0) {
+                    (firstW.weightKg - latestW.weightKg) / firstW.weightKg * 100
+                } else null
+                val totalLostKg = if (firstW != null && latestW != null) firstW.weightKg - latestW.weightKg else null
+                val totalLost = totalLostKg?.let { it * (if (unitPref == "kg") 1.0 else LB_PER_KG) }
+                val goalPct = if (firstW != null && p.goalWeightKg != null && firstW.weightKg > 0) {
+                    (firstW.weightKg - p.goalWeightKg) / firstW.weightKg * 100
+                } else null
+                val goalProgress = if (firstW != null && latestW != null && p.goalWeightKg != null && firstW.weightKg > p.goalWeightKg) {
+                    ((firstW.weightKg - latestW.weightKg) / (firstW.weightKg - p.goalWeightKg)).toFloat().coerceIn(0f, 1f)
+                } else null
+                val daysIn = run {
+                    val startMs = when {
+                        p.createdAt.isNotBlank() -> parseInstantMs(p.createdAt)
+                        firstW != null -> try {
+                            java.time.LocalDate.parse(firstW.weighedOn).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        } catch (e: Exception) { 0L }
+                        else -> 0L
+                    }
+                    if (startMs <= 0L) null else ((System.currentTimeMillis() - startMs) / 86400000L).toInt().coerceAtLeast(0)
+                }
+
+                // ---- Hero: avatar, name, live status, headline numbers, goal. ----
+                val heroCard = act.card()
+                val heroRow = act.row()
+                heroRow.addView(act.avatarView(p.displayName, p.avatarUrl, 96))
+                val nameCol = LinearLayout(act)
+                nameCol.orientation = LinearLayout.VERTICAL
+                val nameLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                nameCol.layoutParams = nameLp
+                val nameTv = TextView(act)
+                nameTv.text = p.displayName
+                nameTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Display.sp(24f))
+                nameTv.setTypeface(null, android.graphics.Typeface.BOLD)
+                nameTv.setTextColor(Theme.text)
+                nameCol.addView(nameTv)
+                val liveBadges = ArrayList<String>()
+                if (lastCi != null && isLiveCheckIn(lastCi.checkedInAt)) {
+                    liveBadges.add("${activityEmoji(lastCi.activity)} ${activityLabel(lastCi.activity)} · ${timeAgo(lastCi.checkedInAt)}")
+                }
+                if (openFast != null) {
+                    liveBadges.add("⏱️ Fasting ${formatElapsedShort(openFast.startedAt)}")
+                }
+                if (liveBadges.isNotEmpty()) {
+                    val badgeRow = act.row()
+                    for (b in liveBadges) badgeRow.addView(act.badge(b, true))
+                    nameCol.addView(badgeRow)
+                }
+                heroRow.addView(nameCol)
+                heroCard.addView(heroRow)
+                if (firstW != null && latestW != null && pctLost != null && totalLost != null) {
+                    val statsRow = act.row()
+                    val pctSign = if (pctLost > 0) "−" else if (pctLost < 0) "+" else ""
+                    val totalSign = if (totalLost > 0) "−" else if (totalLost < 0) "+" else ""
+                    val s1 = act.heroStat("$pctSign${String.format("%.1f", kotlin.math.abs(pctLost))}%", "lost", true)
+                    val s2 = act.heroStat("$totalSign${String.format("%.1f", kotlin.math.abs(totalLost))} $unitPref", "total lost")
+                    val s3 = act.heroStat(formatWeight(latestW.weightKg, unitPref), "current")
+                    for (s in listOf(s1, s2, s3)) {
+                        s.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        statsRow.addView(s)
+                    }
+                    val divider = View(act)
+                    divider.setBackgroundColor(Theme.border)
+                    val divLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, act.dp(1))
+                    divLp.setMargins(0, act.dp(16), 0, act.dp(4))
+                    divider.layoutParams = divLp
+                    heroCard.addView(divider)
+                    heroCard.addView(statsRow)
+                } else {
+                    heroCard.addView(act.sub("No weigh-ins yet — log your first from Track solo."))
+                }
+                if (goalProgress != null && goalPct != null && pctLost != null) {
+                    val goalRow = act.row()
+                    val goalMain = LinearLayout(act)
+                    goalMain.orientation = LinearLayout.VERTICAL
+                    goalMain.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    goalMain.addView(act.body("−${String.format("%.1f", kotlin.math.abs(pctLost))}% of your −${String.format("%.1f", goalPct)}% goal", 14f, true))
+                    goalRow.addView(goalMain)
+                    goalRow.addView(act.body("${Math.round(goalProgress * 100)}% there", 14f, true))
+                    heroCard.addView(goalRow)
+                    heroCard.addView(act.progressBar(goalProgress, 10))
+                }
+                col.addView(heroCard)
+
+                // ---- Weight journey chart. ----
+                val journeyCard = act.card()
+                journeyCard.addView(act.title("Weight journey", 17f))
+                if (soloW.size >= 2) {
+                    val chart = WeightChartView(act)
+                    chart.points = soloW.map { w -> w.weightKg * (if (unitPref == "kg") 1.0 else LB_PER_KG) }
+                    chart.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, act.dp(180))
+                    journeyCard.addView(chart)
+                    journeyCard.addView(act.sub("${formatWeight(soloW.first().weightKg, unitPref)} → ${formatWeight(soloW.last().weightKg, unitPref)} · ${soloW.size} weigh-ins"))
+                } else if (soloW.size == 1) {
+                    journeyCard.addView(act.body("${formatWeight(soloW[0].weightKg, unitPref)} · ${formatDate(soloW[0].weighedOn)}", 15f, true))
+                    journeyCard.addView(act.sub("One weigh-in so far. Log more and the chart fills in."))
+                } else {
+                    journeyCard.addView(act.sub("No weigh-ins yet. Log your weight from Track solo and your journey shows up here."))
+                }
+                col.addView(journeyCard)
+
+                // ---- Stat tiles. ----
+                val tilesCard = act.card()
+                tilesCard.addView(act.title("Stats", 17f))
+                fun tileRow(a: Pair<String, String>, b: Pair<String, String>) {
+                    val row = act.row()
+                    for ((value, label) in listOf(a, b)) {
+                        val tile = act.statTile(value, label)
+                        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        lp.setMargins(if (label == a.second) 0 else act.dp(5), 0, if (label == a.second) act.dp(5) else 0, act.dp(10))
+                        tile.layoutParams = lp
+                        row.addView(tile)
+                    }
+                    tilesCard.addView(row)
+                }
+                val totalLostStr = if (totalLost != null) {
+                    val sign = if (totalLost > 0) "−" else if (totalLost < 0) "+" else ""
+                    "$sign${String.format("%.1f", kotlin.math.abs(totalLost))} $unitPref"
+                } else "—"
+                tileRow(
+                    totalLostStr to "total lost",
+                    (if (latestW != null) formatWeight(latestW.weightKg, unitPref) else "—") to "current weight",
+                )
+                tileRow(
+                    (if (daysIn != null) "${daysIn}d" else "—") to "days in",
+                    "$checkInCount" to "check-ins",
+                )
+                col.addView(tilesCard)
+
+                // ---- Measurements as bars: inches/cm down per spot. ----
+                val mCard = act.card()
+                mCard.addView(act.title("Measurements", 17f))
+                if (soloM.isNotEmpty()) {
+                    val first = soloM.last()
+                    val latest = soloM.first()
+                    val total = latest.totalCm()
+                    val downIn = soloInchesDown(first, latest)
+                    mCard.addView(act.body(
+                        if (unitPref == "kg")
+                            "Total ${String.format("%.1f", total)} cm · down ${String.format("%.1f", downIn * 2.54)} cm so far"
+                        else
+                            "Total ${String.format("%.1f", total / 2.54)} in · down ${String.format("%.1f", downIn)} in so far",
+                        bold = true
+                    ))
+                    val fields = listOf(
+                        "Waist" to (first.waistCm to latest.waistCm),
+                        "Chest" to (first.chestCm to latest.chestCm),
+                        "Hips" to (first.hipsCm to latest.hipsCm),
+                        "Arm" to (first.armCm to latest.armCm),
+                        "Thigh" to (first.thighCm to latest.thighCm),
+                        "Neck" to (first.neckCm to latest.neckCm)
+                    )
+                    val downs = fields.mapNotNull { (label, pair) ->
+                        val (a, b) = pair
+                        if (a != null && b != null) {
+                            val down = if (unitPref == "kg") a - b else (a - b) / 2.54
+                            label to down
+                        } else null
+                    }
+                    val maxDown = downs.maxOfOrNull { it.second } ?: 0.0
+                    for ((label, down) in downs) {
+                        val headRow = act.row()
+                        val headMain = LinearLayout(act)
+                        headMain.orientation = LinearLayout.VERTICAL
+                        headMain.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        headMain.addView(act.body(label, 14f, true))
+                        headRow.addView(headMain)
+                        val sign = if (down > 0) "−" else if (down < 0) "+" else ""
+                        headRow.addView(act.body("$sign${String.format("%.1f", kotlin.math.abs(down))} ${if (unitPref == "kg") "cm" else "in"}", 14f, true))
+                        mCard.addView(headRow)
+                        val frac = if (maxDown > 0 && down > 0) (down / maxDown).toFloat() else 0f
+                        mCard.addView(act.progressBar(frac, 8))
+                        mCard.addView(act.vspace(10))
+                    }
+                    if (downs.isEmpty()) {
+                        mCard.addView(act.sub("No matching measurements yet — log the same spots twice to see inches down."))
+                    }
+                } else {
+                    mCard.addView(act.sub("No measurements logged yet. They're optional — six standard spots (waist, chest, hips, arm, thigh, neck). Log them from My Groups → Track solo."))
+                }
+                col.addView(mCard)
+
+                // ---- Edit profile (unchanged functions). ----
                 val card = act.card()
-                card.addView(act.title("Profile", 18f))
+                card.addView(act.title("Edit profile", 18f))
                 val err = act.errorBox()
                 val notice = act.noticeBox()
                 card.addView(err)
@@ -95,7 +293,6 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                         }
                     }
                 }
-                avatarCol.addView(act.sub("Shown on the leaderboard. No photo? Your initials show instead."))
                 avatarRow.addView(avatarCol)
                 card.addView(avatarRow)
                 chooseBtn.setOnClickListener {
@@ -125,9 +322,9 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 val heightInput = act.input(if (p.heightCm != null) p.heightCm.toString() else "e.g. 190", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
                 card.addView(heightInput)
                 card.addView(act.label("Units"))
-                var unitPref = p.unitPref
+                var unitPrefState = p.unitPref
                 card.addView(act.segmented(listOf("lbs", "kg"), if (p.unitPref == "kg") 1 else 0) { i ->
-                    unitPref = listOf("lbs", "kg")[i]
+                    unitPrefState = listOf("lbs", "kg")[i]
                 })
                 card.addView(act.label("Goal weight"))
                 val goalInput = act.input(
@@ -157,8 +354,8 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     notice.hideBox()
                     saveBtn.isEnabled = false
                     bg {
-                        val goalKg = if (goal == null) null else Math.round(displayToKg(goal, unitPref) * 100) / 100.0
-                        when (val r = act.api.updateProfile(name, height, goalKg, unitPref)) {
+                        val goalKg = if (goal == null) null else Math.round(displayToKg(goal, unitPrefState) * 100) / 100.0
+                        when (val r = act.api.updateProfile(name, height, goalKg, unitPrefState)) {
                             is Res.Ok -> ui {
                                 saveBtn.isEnabled = true
                                 notice.showNotice("Profile saved.")
@@ -264,7 +461,6 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     Display.save(act, Display.fontScale, i == 1)
                     act.recreate()
                 })
-                displayCard.addView(act.sub("Saved on this device only — your phone and tablet can look different."))
                 col.addView(displayCard)
 
                 val pwCard = act.card()
@@ -335,27 +531,6 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     }
                     col.addView(goalCard)
                 }
-
-                // Measurements — total inches + inches down, from solo logs.
-                val mCard = act.card()
-                mCard.addView(act.title("Measurements", 17f))
-                if (soloM.isNotEmpty()) {
-                    val first = soloM.last()
-                    val latest = soloM.first()
-                    val total = latest.totalCm()
-                    val downIn = soloInchesDown(first, latest)
-                    mCard.addView(act.body(
-                        if (unitPref == "kg")
-                            "Total ${String.format("%.1f", total)} cm · down ${String.format("%.1f", downIn * 2.54)} cm so far"
-                        else
-                            "Total ${String.format("%.1f", total / 2.54)} in · down ${String.format("%.1f", downIn)} in so far",
-                        bold = true
-                    ))
-                    mCard.addView(act.sub("Six standard spots: waist, chest, hips, arm, thigh, neck. Log them from My Groups → Track solo."))
-                } else {
-                    mCard.addView(act.sub("No measurements logged yet. They're optional — six standard spots (waist, chest, hips, arm, thigh, neck). Log them from My Groups → Track solo."))
-                }
-                col.addView(mCard)
 
                 val fastCard = act.card()
                 fastCard.addView(act.title("Fasting clock", 17f))

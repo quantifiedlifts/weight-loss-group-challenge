@@ -345,11 +345,12 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                         else -> "#${if (g.rankingMetric == "percent") entry.rankPercent else entry.rankLbs}"
                     }
                     val dueText = when {
-                        g.status == "closed" -> " · Closed"
-                        g.kind == "support" || g.status == "finished" -> " · Support mode — weigh in whenever"
-                        else -> " · Next weigh-in due ${formatDate(nextWeighInDue(g.startDate, g.endDate ?: g.startDate, g.cadence))}"
+                        g.status == "closed" -> "Closed"
+                        g.kind == "support" || g.status == "finished" -> "Support mode — weigh in whenever"
+                        else -> "Next weigh-in due ${formatDate(nextWeighInDue(g.startDate, g.endDate ?: g.startDate, g.cadence))}"
                     }
-                    card.addView(act.sub("$rankText$dueText"))
+                    card.addView(act.body(rankText, 15f, true))
+                    card.addView(act.sub(dueText))
                     card.setOnClickListener { act.push(GroupDetailScreen(act, g.id)) }
                     listCol.addView(card)
                 }

@@ -146,7 +146,6 @@ class DemoGroupScreen(private val act: MainActivity) : Screen {
             row.addView(prop)
             card.addView(row)
         }
-        card.addView(act.sub("Check-ins and props never affect the ranking."))
         content.addView(card)
     }
 

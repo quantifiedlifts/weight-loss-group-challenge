@@ -1,9 +1,24 @@
 import { useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
-import type { Group, LeaderboardEntry, Profile, UnitPref } from '../lib/types'
-import { displayToKg, formatWeight, kgToDisplay } from '../lib/units'
-import { formatTotal, inchesDown, type SoloMeasurement } from '../lib/solo'
+import type {
+  CheckInActivity,
+  Fast,
+  Group,
+  LeaderboardEntry,
+  Profile,
+  UnitPref,
+} from '../lib/types'
+import { ACTIVITY_EMOJI, ACTIVITY_LABELS } from '../lib/types'
+import { displayToKg, formatElapsedShort, formatWeight, isLiveCheckIn, kgToDisplay, timeAgo } from '../lib/units'
+import { formatDate } from '../lib/dates'
+import {
+  SOLO_MEASURE_FIELDS,
+  formatTotal,
+  inchesDown,
+  type SoloMeasurement,
+  type SoloWeighIn,
+} from '../lib/solo'
 import { processAvatarFile } from '../lib/avatar'
 import { getDisplayPrefs, setFontPref, setThemePref, type FontSizePref, type ThemePref } from '../lib/display'
 import Avatar from './Avatar'
@@ -11,9 +26,12 @@ import FastingClock from './FastingClock'
 import { FollowRequests, FollowersList, MyFollowCode } from './Following'
 
 /**
- * Profile (plan §8): display name, height, goal weight, unit preference.
- * Goal % per group is shown once a starting weight exists for that group
- * (from the leaderboard view). Fasting clock lives here too.
+ * Profile — redesigned: hero card (avatar, name, headline numbers,
+ * goal progress), weight journey chart, stat tiles, measurement bars,
+ * then the working parts: edit form, follow code/requests/followers,
+ * display, change password, goal in each group, fasting clock.
+ * Everything on this screen reads data that already exists — solo
+ * weigh-ins, solo measurements, profile check-ins, fasts.
  */
 export default function ProfileScreen({ user }: { user: User }) {
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -24,6 +42,14 @@ export default function ProfileScreen({ user }: { user: User }) {
   const [groupGoals, setGroupGoals] = useState<{ group: Group; entry: LeaderboardEntry }[]>([])
   const [soloFirst, setSoloFirst] = useState<SoloMeasurement | null>(null)
   const [soloLatest, setSoloLatest] = useState<SoloMeasurement | null>(null)
+  const [weighIns, setWeighIns] = useState<SoloWeighIn[]>([])
+  const [checkInCount, setCheckInCount] = useState(0)
+  const [lastCheckIn, setLastCheckIn] = useState<{
+    activity: CheckInActivity
+    checked_in_at: string
+  } | null>(null)
+  const [openFast, setOpenFast] = useState<Fast | null>(null)
+  const [nowMs, setNowMs] = useState(Date.now())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -127,6 +153,41 @@ export default function ProfileScreen({ user }: { user: User }) {
       setSoloFirst(rows[0])
       setSoloLatest(rows[rows.length - 1])
     }
+
+    // Weight journey: every solo weigh-in, oldest first.
+    const { data: w } = await supabase
+      .from('solo_weigh_ins')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('weighed_on', { ascending: true })
+      .limit(200)
+    setWeighIns((w ?? []) as SoloWeighIn[])
+
+    // Live status: latest check-in + open fast, and check-in count.
+    const { data: ci } = await supabase
+      .from('profile_check_ins')
+      .select('activity, checked_in_at')
+      .eq('user_id', user.id)
+      .order('checked_in_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    setLastCheckIn(
+      (ci ?? null) as { activity: CheckInActivity; checked_in_at: string } | null,
+    )
+    const { count } = await supabase
+      .from('profile_check_ins')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+    setCheckInCount(count ?? 0)
+    const { data: fast } = await supabase
+      .from('fasts')
+      .select('*')
+      .eq('user_id', user.id)
+      .is('ended_at', null)
+      .order('started_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    setOpenFast((fast ?? null) as Fast | null)
     setLoading(false)
   }
 
@@ -134,6 +195,13 @@ export default function ProfileScreen({ user }: { user: User }) {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Keep the fasting badge elapsed time ticking while a fast is open.
+  useEffect(() => {
+    if (!openFast) return
+    const t = setInterval(() => setNowMs(Date.now()), 30000)
+    return () => clearInterval(t)
+  }, [openFast])
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -202,12 +270,234 @@ export default function ProfileScreen({ user }: { user: User }) {
   if (loading) return <p className="muted">Loading profile…</p>
   if (!profile) return <div className="error">{error || 'Profile not found.'}</div>
 
+  const firstW = weighIns.length > 0 ? weighIns[0] : null
+  const latestW = weighIns.length > 0 ? weighIns[weighIns.length - 1] : null
+  const pctLost =
+    firstW && latestW && firstW.weight_kg > 0
+      ? ((firstW.weight_kg - latestW.weight_kg) / firstW.weight_kg) * 100
+      : null
+  const totalLostKg =
+    firstW && latestW ? firstW.weight_kg - latestW.weight_kg : null
+  const totalLost =
+    totalLostKg == null ? null : totalLostKg * (unitPref === 'kg' ? 1 : 2.20462)
+  // Goal progress: from first weigh-in to goal weight.
+  const goalPct =
+    firstW && profile.goal_weight_kg != null && firstW.weight_kg > 0
+      ? ((firstW.weight_kg - profile.goal_weight_kg) / firstW.weight_kg) * 100
+      : null
+  const goalProgress =
+    firstW && latestW && profile.goal_weight_kg != null && firstW.weight_kg > profile.goal_weight_kg
+      ? Math.min(
+          1,
+          Math.max(
+            0,
+            (firstW.weight_kg - latestW.weight_kg) /
+              (firstW.weight_kg - profile.goal_weight_kg),
+          ),
+        )
+      : null
+  const daysIn = (() => {
+    const start = profile.created_at
+      ? new Date(profile.created_at)
+      : firstW
+        ? new Date(firstW.weighed_on)
+        : null
+    if (!start) return null
+    return Math.max(0, Math.floor((Date.now() - start.getTime()) / 86400000))
+  })()
+  const liveCheckIn = lastCheckIn && isLiveCheckIn(lastCheckIn.checked_in_at)
+
+  // Measurement bars: inches/cm down per spot, first set vs latest.
+  const measureBars =
+    soloFirst && soloLatest
+      ? SOLO_MEASURE_FIELDS.map((f) => {
+          const a = soloFirst[f.key]
+          const b = soloLatest[f.key]
+          if (typeof a !== 'number' || typeof b !== 'number') return null
+          const downCm = a - b
+          return {
+            label: f.label,
+            down: unitPref === 'kg' ? downCm : downCm / 2.54,
+          }
+        }).filter((b): b is { label: string; down: number } => b != null)
+      : []
+  const maxDown = Math.max(0, ...measureBars.map((b) => b.down))
+
   return (
     <div>
+      {/* Hero: avatar, name, live status, headline numbers, goal progress. */}
       <div className="card">
-        <h2>Profile</h2>
         {error && <div className="error">{error}</div>}
         {notice && <div className="notice">{notice}</div>}
+        <div className="profile-hero-top">
+          <Avatar
+            name={displayName || profile.display_name}
+            avatarUrl={profile.avatar_url}
+            size={96}
+          />
+          <div style={{ minWidth: 0 }}>
+            <h2 className="profile-name">{displayName || profile.display_name}</h2>
+            {(liveCheckIn || openFast) && (
+              <div className="live-strip">
+                {liveCheckIn && lastCheckIn && (
+                  <span className="badge accent">
+                    {ACTIVITY_EMOJI[lastCheckIn.activity]}{' '}
+                    {ACTIVITY_LABELS[lastCheckIn.activity]} ·{' '}
+                    {timeAgo(lastCheckIn.checked_in_at)}
+                  </span>
+                )}
+                {openFast && (
+                  <span className="badge accent">
+                    ⏱️ Fasting {formatElapsedShort(openFast.started_at, nowMs)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        {firstW && latestW && pctLost != null && totalLost != null ? (
+          <div className="hero-stats">
+            <div className="hero-stat accent">
+              <strong>
+                {pctLost > 0 ? '−' : pctLost < 0 ? '+' : ''}
+                {Math.abs(pctLost).toFixed(1)}%
+              </strong>
+              <span>lost</span>
+            </div>
+            <div className="hero-stat">
+              <strong>
+                {totalLost > 0 ? '−' : totalLost < 0 ? '+' : ''}
+                {Math.abs(totalLost).toFixed(1)} {unitPref}
+              </strong>
+              <span>total lost</span>
+            </div>
+            <div className="hero-stat">
+              <strong>{formatWeight(latestW.weight_kg, unitPref)}</strong>
+              <span>current</span>
+            </div>
+          </div>
+        ) : (
+          <p className="muted" style={{ margin: '16px 0 0' }}>
+            No weigh-ins yet — log your first from Track solo.
+          </p>
+        )}
+        {goalProgress != null && goalPct != null && (
+          <div className="goal-progress">
+            <div className="goal-label">
+              <span>
+                −{Math.abs(pctLost ?? 0).toFixed(1)}% of your −{goalPct.toFixed(1)}% goal
+              </span>
+              <span>{Math.round(goalProgress * 100)}% there</span>
+            </div>
+            <div className="progress-track">
+              <div
+                className="progress-fill"
+                style={{ width: `${Math.round(goalProgress * 100)}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Weight journey: line chart from solo weigh-ins. */}
+      <div className="card">
+        <h2>Weight journey</h2>
+        {weighIns.length >= 2 ? (
+          <WeightChart weighIns={weighIns} unitPref={unitPref} />
+        ) : weighIns.length === 1 && latestW ? (
+          <p>
+            <strong>{formatWeight(latestW.weight_kg, unitPref)}</strong> ·{' '}
+            {formatDate(latestW.weighed_on)} — one weigh-in so far. Log more
+            and the chart fills in.
+          </p>
+        ) : (
+          <p className="small muted">
+            No weigh-ins yet. Log your weight from Track solo and your journey
+            shows up here.
+          </p>
+        )}
+      </div>
+
+      {/* Stat tiles. */}
+      <div className="card">
+        <h2>Stats</h2>
+        <div className="stat-grid">
+          <div className="stat-tile">
+            <strong>
+              {totalLost != null
+                ? `${totalLost > 0 ? '−' : totalLost < 0 ? '+' : ''}${Math.abs(totalLost).toFixed(1)} ${unitPref}`
+                : '—'}
+            </strong>
+            <span>total lost</span>
+          </div>
+          <div className="stat-tile">
+            <strong>
+              {latestW ? formatWeight(latestW.weight_kg, unitPref) : '—'}
+            </strong>
+            <span>current weight</span>
+          </div>
+          <div className="stat-tile">
+            <strong>{daysIn != null ? `${daysIn}d` : '—'}</strong>
+            <span>days in</span>
+          </div>
+          <div className="stat-tile">
+            <strong>{checkInCount}</strong>
+            <span>check-ins</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Measurements as bars: inches/cm down per spot. */}
+      <div className="card">
+        <h2>Measurements</h2>
+        {soloLatest && soloFirst ? (
+          <div>
+            <p style={{ margin: '0 0 14px' }}>
+              Total {formatTotal(soloLatest, unitPref)} · down{' '}
+              {unitPref === 'kg'
+                ? `${(inchesDown(soloFirst, soloLatest) * 2.54).toFixed(1)} cm`
+                : `${inchesDown(soloFirst, soloLatest).toFixed(1)} in`}{' '}
+              so far
+            </p>
+            {measureBars.length > 0 ? (
+              measureBars.map((b) => (
+                <div key={b.label} className="measure-bar-row">
+                  <div className="measure-bar-head">
+                    <span>{b.label}</span>
+                    <strong>
+                      {b.down > 0 ? '−' : b.down < 0 ? '+' : ''}
+                      {Math.abs(b.down).toFixed(1)}{' '}
+                      {unitPref === 'kg' ? 'cm' : 'in'}
+                    </strong>
+                  </div>
+                  <div className="measure-track">
+                    <div
+                      className="measure-fill"
+                      style={{
+                        width: `${maxDown > 0 && b.down > 0 ? Math.max(4, Math.round((b.down / maxDown) * 100)) : 0}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="small muted">
+                No matching measurements yet — log the same spots twice to see
+                inches down.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="small muted">
+            No measurements logged yet. They&apos;re optional — six standard
+            spots (waist, chest, hips, arm, thigh, neck). Log them from My
+            Groups → Track solo.
+          </p>
+        )}
+      </div>
+
+      <div className="card">
+        <h2>Edit profile</h2>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 16 }}>
           <Avatar
             name={displayName || profile.display_name}
@@ -241,9 +531,6 @@ export default function ProfileScreen({ user }: { user: User }) {
                 Remove photo
               </button>
             )}
-            <p className="small muted" style={{ margin: '8px 0 0' }}>
-              Shown on the leaderboard. No photo? Your initials show instead.
-            </p>
           </div>
         </div>
         <form onSubmit={save}>
@@ -342,28 +629,6 @@ export default function ProfileScreen({ user }: { user: User }) {
             </button>
           ))}
         </div>
-        <p className="small muted" style={{ margin: '8px 0 0' }}>
-          Saved on this device only — your phone and laptop can look different.
-        </p>
-      </div>
-
-      <div className="card">
-        <h2>Measurements</h2>
-        {soloLatest && soloFirst ? (
-          <p>
-            Total {formatTotal(soloLatest, unitPref)} · down{' '}
-            {unitPref === 'kg'
-              ? `${(inchesDown(soloFirst, soloLatest) * 2.54).toFixed(1)} cm`
-              : `${inchesDown(soloFirst, soloLatest).toFixed(1)} in`}{' '}
-            so far
-          </p>
-        ) : (
-          <p className="small muted">
-            No measurements logged yet. They&apos;re optional — six standard
-            spots (waist, chest, hips, arm, thigh, neck). Log them from My
-            Groups → Track solo.
-          </p>
-        )}
       </div>
 
       <div className="card">
@@ -426,6 +691,76 @@ export default function ProfileScreen({ user }: { user: User }) {
         <h2>Fasting clock</h2>
         <FastingClock user={user} />
       </div>
+    </div>
+  )
+}
+
+/** Weight-over-time line chart (SVG, no library) from solo weigh-ins. */
+function WeightChart({
+  weighIns,
+  unitPref,
+}: {
+  weighIns: SoloWeighIn[]
+  unitPref: UnitPref
+}) {
+  const W = 560
+  const H = 180
+  const PAD_X = 8
+  const PAD_TOP = 16
+  const PAD_BOTTOM = 28
+  const values = weighIns.map((w) =>
+    unitPref === 'kg' ? w.weight_kg : w.weight_kg * 2.20462,
+  )
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min > 0 ? max - min : 1
+  const lo = min - span * 0.15
+  const hi = max + span * 0.15
+  const x = (i: number) =>
+    PAD_X + (i * (W - PAD_X * 2)) / Math.max(1, values.length - 1)
+  const y = (v: number) =>
+    PAD_TOP + ((hi - v) / (hi - lo)) * (H - PAD_TOP - PAD_BOTTOM)
+  const line = values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  const area = `${line} L${x(values.length - 1).toFixed(1)},${H - PAD_BOTTOM} L${x(0).toFixed(1)},${H - PAD_BOTTOM} Z`
+  return (
+    <div>
+      <svg
+        className="weight-chart"
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label="Weight over time"
+      >
+        <path className="chart-area" d={area} />
+        <path className="chart-line" d={line} />
+        {values.map((v, i) => (
+          <circle
+            key={i}
+            className="chart-dot"
+            cx={x(i)}
+            cy={y(v)}
+            r={values.length > 40 ? 2 : 3.5}
+          />
+        ))}
+        <text className="chart-label" x={PAD_X} y={y(max) - 6}>
+          {max.toFixed(1)} {unitPref}
+        </text>
+        <text className="chart-label" x={PAD_X} y={H - 12}>
+          {formatDate(weighIns[0].weighed_on)}
+        </text>
+        <text
+          className="chart-label"
+          x={W - PAD_X}
+          y={H - 12}
+          textAnchor="end"
+        >
+          {formatDate(weighIns[weighIns.length - 1].weighed_on)}
+        </text>
+      </svg>
+      <p className="small muted" style={{ margin: '8px 0 0' }}>
+        {formatWeight(weighIns[0].weight_kg, unitPref)} →{' '}
+        {formatWeight(weighIns[weighIns.length - 1].weight_kg, unitPref)} ·{' '}
+        {weighIns.length} weigh-ins
+      </p>
     </div>
   )
 }

@@ -170,6 +170,7 @@ export default function WeighIn({ group, user, profile }: Props) {
           <label htmlFor="weigh-in-weight">Your weight ({unitPref})</label>
           <input
             id="weigh-in-weight"
+            className="weigh-input"
             type="number"
             min={0}
             step="0.1"
@@ -183,11 +184,6 @@ export default function WeighIn({ group, user, profile }: Props) {
           <button className="btn" type="submit" disabled={busy}>
             {busy ? 'Saving…' : 'Submit weigh-in'}
           </button>
-          <p className="small muted" style={{ margin: '12px 0 0' }}>
-            One weigh-in a day, on your profile — it counts in every group
-            you&apos;re in. After submitting, post your scale photo in the
-            group chat as proof.
-          </p>
         </form>
       )}
     </div>

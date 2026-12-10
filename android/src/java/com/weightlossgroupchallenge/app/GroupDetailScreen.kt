@@ -94,14 +94,13 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         if (isAdmin()) badges.addView(act.badge("You are the admin", true))
         if (g.winnerId != null) badges.addView(act.badge("Finished", true))
         col.addView(badges)
-        val meta = act.sub(
-            if (g.kind == "support") {
-                "Started ${formatDate(g.startDate)} · No end date · Weigh in whenever · Ranked by ${rankingLabel(g.rankingMetric)}"
-            } else {
-                "${formatDate(g.startDate)} – ${if (g.endDate != null) formatDate(g.endDate!!) else "no end date"} · ${cadenceLabel(g.cadence)} · Ranked by ${rankingLabel(g.rankingMetric)} · Buy-in ${formatMoney(g.buyInCents)}"
-            }
-        )
-        col.addView(meta)
+        if (g.kind == "support") {
+            col.addView(act.body("Started ${formatDate(g.startDate)} · No end date", 15f, true))
+            col.addView(act.sub("Weigh in whenever · Ranked by ${rankingLabel(g.rankingMetric)}"))
+        } else {
+            col.addView(act.body("${formatDate(g.startDate)} – ${if (g.endDate != null) formatDate(g.endDate!!) else "no end date"}", 15f, true))
+            col.addView(act.sub("${cadenceLabel(g.cadence)} · Ranked by ${rankingLabel(g.rankingMetric)} · Buy-in ${formatMoney(g.buyInCents)}"))
+        }
         if (g.groupChatLink.isNotBlank()) {
             col.addView(act.linkBtn("Open group chat") { act.openUrl(g.groupChatLink) })
         }
@@ -214,8 +213,11 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             val rank = if (hasWeighIn) (if (metric == "percent") entry.rankPercent else entry.rankLbs) else null
             val missed = hasWeighIn && !weighedIn.contains(entry.userId) && g.status != "finished"
             val row = act.row()
-            val rankTv = act.body(if (rank != null) "$rank" else "—", 18f, true)
-            rankTv.layoutParams = LinearLayout.LayoutParams(act.dp(36), LinearLayout.LayoutParams.WRAP_CONTENT)
+            val rankTv = act.body(if (rank != null) "$rank" else "—", 16f, true)
+            rankTv.gravity = android.view.Gravity.CENTER
+            rankTv.setTextColor(Theme.accentText)
+            rankTv.background = roundedBg(Theme.accentSoft, act.dp(18))
+            rankTv.layoutParams = LinearLayout.LayoutParams(act.dp(36), act.dp(36))
             row.addView(rankTv)
             row.addView(act.avatarView(entry.displayName, entry.avatarUrl, 40))
             val main = LinearLayout(act)
@@ -307,7 +309,14 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 if (myEntry != null && myRank != null && (myEntry.percentLost != null || myEntry.lostKg != null)) {
                     val rankCard = act.card()
                     rankCard.addView(act.title("Your rank", 17f))
-                    val line = StringBuilder("#$myRank of ${entries.size}")
+                    val rankRow = act.row()
+                    val rankBig = TextView(act)
+                    rankBig.text = "#$myRank"
+                    rankBig.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Display.sp(34f))
+                    rankBig.setTypeface(null, android.graphics.Typeface.BOLD)
+                    rankBig.setTextColor(Theme.accent)
+                    rankRow.addView(rankBig)
+                    val line = StringBuilder("of ${entries.size}")
                     if (g.rankingMetric == "percent" && myEntry.percentLost != null) {
                         line.append(" · −${String.format("%.1f", myEntry.percentLost)}% lost")
                     }
@@ -317,7 +326,12 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     if (myEntry.goalPercent != null && myEntry.progressToGoal != null) {
                         line.append(" · ${Math.round(myEntry.progressToGoal * 100)}% of your −${String.format("%.1f", myEntry.goalPercent)}% goal")
                     }
-                    rankCard.addView(act.body(line.toString()))
+                    val rankSub = act.body(line.toString(), 15f)
+                    val rankSubLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    rankSubLp.setMargins(act.dp(10), 0, 0, 0)
+                    rankSub.layoutParams = rankSubLp
+                    rankRow.addView(rankSub)
+                    rankCard.addView(rankRow)
                     contentCol.addView(rankCard)
                 }
 
@@ -329,7 +343,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 if (g.kind != "support") {
                     val potCard = act.card()
                     potCard.addView(act.title("Pot", 17f))
-                    potCard.addView(act.body("${formatMoney(g.buyInCents * paidCount)} in the pot · $paidCount of ${entries.size} paid", 16f, true))
+                    potCard.addView(act.body(formatMoney(g.buyInCents * paidCount), 24f, true))
+                    potCard.addView(act.sub("in the pot · $paidCount of ${entries.size} paid"))
                     potCard.addView(act.sub("The app only tracks who paid — money moves to the admin's account outside the app."))
                     contentCol.addView(potCard)
                 }

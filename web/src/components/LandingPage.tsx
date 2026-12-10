@@ -68,7 +68,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
         <p className="small muted" style={{ marginTop: 12 }}>
           Ranked by % lost · Private or public · Phone + web
         </p>
-        <div className="stat-row" aria-label="Example group">
+        <div className="stat-row stat-band" aria-label="Example group">
           <div className="stat">
             <strong>3</strong>
             <span>members</span>
@@ -140,7 +140,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
         </ol>
       </div>
 
-      <div className="card" id="wealthsimple">
+      <div className="card card-accent" id="wealthsimple">
         <h2>Where the pot money goes</h2>
         <p>
           The app never holds the money — the admin holds the buy-ins
@@ -201,7 +201,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
         <p>
           Lose the most %, take the pot.
         </p>
-        <ul>
+        <ul className="feature-list">
           <li>
             <strong>Weekly weigh-in</strong> — one per week, with a scale
             photo in the group chat as proof.

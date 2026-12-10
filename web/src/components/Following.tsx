@@ -206,10 +206,6 @@ export function FollowByCode({ user }: { user: User }) {
   return (
     <div className="card">
       <h2>Follow someone</h2>
-      <p className="small muted" style={{ margin: '0 0 8px' }}>
-        Got a friend’s follow code? Enter it to send them a follow request.
-        No group needed — you’ll see how they’re doing once they accept.
-      </p>
       {error && <div className="error">{error}</div>}
       {notice && <div className="notice">{notice}</div>}
       <form onSubmit={send}>

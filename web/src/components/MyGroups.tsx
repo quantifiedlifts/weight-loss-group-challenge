@@ -119,9 +119,6 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup }: Props) {
       <SoloTracker user={user} />
       <div className="card">
         <h2>Join a group</h2>
-        <p className="small muted" style={{ margin: '0 0 8px' }}>
-          Got an invite code from a friend? Enter it to join their group.
-        </p>
         {joinError && <div className="error">{joinError}</div>}
         {joinNotice && <div className="notice">{joinNotice}</div>}
         <form onSubmit={joinByCode}>

@@ -73,10 +73,11 @@ fun Context.card(): LinearLayout {
     c.orientation = LinearLayout.VERTICAL
     val bg = GradientDrawable()
     bg.setColor(Theme.surface)
-    bg.cornerRadius = dp(12).toFloat()
+    bg.cornerRadius = dp(14).toFloat()
     bg.setStroke(dp(1), Theme.border)
     c.background = bg
-    val p = dp(16)
+    c.elevation = dp(2).toFloat()
+    val p = dp(18)
     c.setPadding(p, p, p, p)
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, 0, 0, dp(12))
@@ -97,7 +98,7 @@ fun Context.title(text: String, sizeSp: Float = 20f): TextView {
     t.setTypeface(null, Typeface.BOLD)
     t.setTextColor(Theme.text)
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-    lp.setMargins(0, 0, 0, dp(4))
+    lp.setMargins(0, 0, 0, dp(6))
     t.layoutParams = lp
     return t
 }
@@ -424,5 +425,141 @@ fun Activity.setEnabledRecursive(v: View, enabled: Boolean) {
     v.isEnabled = enabled
     if (v is ViewGroup) {
         for (i in 0 until v.childCount) setEnabledRecursive(v.getChildAt(i), enabled)
+    }
+}
+
+/** ---- Visual polish helpers (v1.0.9) ---- */
+
+/** One stat tile: big value + small label, on a raised rounded box.
+ * Caller places it in a row with layout weight 1. */
+fun Context.statTile(value: String, label: String): LinearLayout {
+    val tile = LinearLayout(this)
+    tile.orientation = LinearLayout.VERTICAL
+    val bg = GradientDrawable()
+    bg.setColor(Theme.raised)
+    bg.cornerRadius = dp(10).toFloat()
+    bg.setStroke(dp(1), Theme.border)
+    tile.background = bg
+    val p = dp(12)
+    tile.setPadding(p, p, p, p)
+    val v = TextView(this)
+    v.text = value
+    v.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(20f))
+    v.setTypeface(null, Typeface.BOLD)
+    v.setTextColor(Theme.text)
+    tile.addView(v)
+    val l = TextView(this)
+    l.text = label
+    l.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(12f))
+    l.setTextColor(Theme.muted)
+    tile.addView(l)
+    return tile
+}
+
+/** One hero stat: big value + small label, no box (sits on the card). */
+fun Context.heroStat(value: String, label: String, accent: Boolean = false): LinearLayout {
+    val s = LinearLayout(this)
+    s.orientation = LinearLayout.VERTICAL
+    val v = TextView(this)
+    v.text = value
+    v.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(26f))
+    v.setTypeface(null, Typeface.BOLD)
+    v.setTextColor(if (accent) Theme.accent else Theme.text)
+    s.addView(v)
+    val l = TextView(this)
+    l.text = label
+    l.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(12f))
+    l.setTextColor(Theme.muted)
+    s.addView(l)
+    return s
+}
+
+/** Goal / measurement progress bar: rounded track + accent fill.
+ * Width is set once the track is laid out. */
+fun Context.progressBar(progress: Float, heightDp: Int = 10): View {
+    val track = LinearLayout(this)
+    track.orientation = LinearLayout.HORIZONTAL
+    val trackBg = GradientDrawable()
+    trackBg.setColor(Theme.raised)
+    trackBg.cornerRadius = dp(heightDp).toFloat()
+    track.background = trackBg
+    val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(heightDp))
+    lp.setMargins(0, dp(2), 0, 0)
+    track.layoutParams = lp
+    val fill = View(this)
+    val fillBg = GradientDrawable()
+    fillBg.setColor(Theme.accent)
+    fillBg.cornerRadius = dp(heightDp).toFloat()
+    fill.background = fillBg
+    fill.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT)
+    track.addView(fill)
+    val pct = progress.coerceIn(0f, 1f)
+    track.post {
+        val w = (track.width * pct).toInt()
+        fill.layoutParams = LinearLayout.LayoutParams(w.coerceAtLeast(if (pct > 0f) dp(8) else 0), ViewGroup.LayoutParams.MATCH_PARENT)
+        fill.requestLayout()
+    }
+    return track
+}
+
+/** Weight-over-time line chart: accent polyline + dots + faint area fill.
+ * Points are display-unit weights, oldest first. */
+class WeightChartView(ctx: Context) : View(ctx) {
+    var points: List<Double> = emptyList()
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val density = resources.displayMetrics.density
+    private fun dp(v: Int): Float = v * density
+
+    private val linePaint = android.graphics.Paint().apply {
+        color = Theme.accent
+        strokeWidth = dp(3)
+        style = android.graphics.Paint.Style.STROKE
+        isAntiAlias = true
+        strokeJoin = android.graphics.Paint.Join.ROUND
+        strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+    private val dotPaint = android.graphics.Paint().apply {
+        color = Theme.accent
+        style = android.graphics.Paint.Style.FILL
+        isAntiAlias = true
+    }
+    private val fillPaint = android.graphics.Paint().apply {
+        color = Theme.accent
+        alpha = 20
+        style = android.graphics.Paint.Style.FILL
+        isAntiAlias = true
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        if (points.size < 2) return
+        val min = points.minOrNull() ?: return
+        val max = points.maxOrNull() ?: return
+        val span = (max - min).takeIf { it > 0 } ?: 1.0
+        val lo = min - span * 0.15
+        val hi = max + span * 0.15
+        val pad = dp(16)
+        val w = width - 2 * pad
+        val h = height - 2 * pad
+        if (w <= 0 || h <= 0) return
+        fun x(i: Int) = pad + w * i / (points.size - 1)
+        fun y(v: Double) = pad + h * (1 - (v - lo) / (hi - lo)).toFloat()
+        val path = android.graphics.Path()
+        points.forEachIndexed { i, v ->
+            if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v))
+        }
+        val area = android.graphics.Path(path)
+        area.lineTo(x(points.size - 1), pad + h)
+        area.lineTo(x(0), pad + h)
+        area.close()
+        canvas.drawPath(area, fillPaint)
+        canvas.drawPath(path, linePaint)
+        points.forEachIndexed { i, v ->
+            canvas.drawCircle(x(i), y(v), dp(if (points.size > 40) 2 else 3), dotPaint)
+        }
     }
 }

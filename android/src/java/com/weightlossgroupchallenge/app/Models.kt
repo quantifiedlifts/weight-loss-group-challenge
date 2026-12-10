@@ -11,7 +11,8 @@ data class Profile(
     val heightCm: Double?,
     val goalWeightKg: Double?,
     val unitPref: String,
-    val followCode: String?
+    val followCode: String?,
+    val createdAt: String
 ) {
     companion object {
         fun fromJson(j: JSONObject) = Profile(
@@ -21,7 +22,8 @@ data class Profile(
             if (j.isNull("height_cm")) null else j.optDouble("height_cm"),
             if (j.isNull("goal_weight_kg")) null else j.optDouble("goal_weight_kg"),
             j.optString("unit_pref", "lbs"),
-            if (j.isNull("follow_code")) null else j.optString("follow_code")
+            if (j.isNull("follow_code")) null else j.optString("follow_code"),
+            j.optString("created_at", "")
         )
     }
 }

@@ -125,26 +125,29 @@ export default function GroupHome({ group, user, profile }: Props) {
       {myEntry && myRank != null && (myEntry.percent_lost != null || myEntry.lost_kg != null) && (
         <div className="card">
           <h2>Your rank</h2>
-          <p style={{ margin: 0 }}>
-            <strong>#{myRank}</strong> of {entries.length}
-            {group.ranking_metric === 'percent' && myEntry.percent_lost != null && (
-              <span> · −{myEntry.percent_lost.toFixed(1)}% lost</span>
-            )}
-            {group.ranking_metric === 'lbs' && myEntry.lost_kg != null && (
-              <span>
-                {' '}
-                · −{(myEntry.lost_kg * (unitPref === 'kg' ? 1 : 2.20462)).toFixed(1)}{' '}
-                {unitPref} lost
-              </span>
-            )}
-            {myEntry.goal_percent != null && myEntry.progress_to_goal != null && (
-              <span>
-                {' '}
-                · {Math.round(myEntry.progress_to_goal * 100)}% of your −
-                {myEntry.goal_percent.toFixed(1)}% goal
-              </span>
-            )}
-          </p>
+          <div className="rank-hero">
+            <strong>#{myRank}</strong>
+            <span>
+              of {entries.length}
+              {group.ranking_metric === 'percent' && myEntry.percent_lost != null && (
+                <span> · −{myEntry.percent_lost.toFixed(1)}% lost</span>
+              )}
+              {group.ranking_metric === 'lbs' && myEntry.lost_kg != null && (
+                <span>
+                  {' '}
+                  · −{(myEntry.lost_kg * (unitPref === 'kg' ? 1 : 2.20462)).toFixed(1)}{' '}
+                  {unitPref} lost
+                </span>
+              )}
+              {myEntry.goal_percent != null && myEntry.progress_to_goal != null && (
+                <span>
+                  {' '}
+                  · {Math.round(myEntry.progress_to_goal * 100)}% of your −
+                  {myEntry.goal_percent.toFixed(1)}% goal
+                </span>
+              )}
+            </span>
+          </div>
         </div>
       )}
 

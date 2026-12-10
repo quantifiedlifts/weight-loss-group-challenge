@@ -1,2 +1,8 @@
-/* Cloudflare Pages SPA fallback: serve index.html for all routes (e.g. /join/<token>). */
+# Cloudflare Pages redirects.
+# Real static files are served directly — these rules make sure the
+# SPA fallback never swallows them. Rules match top-down, first wins.
+# The catch-all at the bottom is the SPA fallback for app routes
+# (e.g. /join/<token>).
+/robots.txt /robots.txt 200
+/sitemap.xml /sitemap.xml 200
 /* /index.html 200

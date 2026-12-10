@@ -52,7 +52,7 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
 
       <div className="card hero">
         <img className="hero-logo" src="/logo.png" alt="Weight Loss Group Challenge logo" />
-        <h2>Lose weight together. Winner takes the pot.</h2>
+        <h1>Lose weight together. Winner takes the pot.</h1>
         <p>
           Grab your friends, set a buy-in, and compete. Everyone weighs in
           weekly, the leaderboard ranks by percentage of body weight lost, and

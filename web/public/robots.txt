@@ -1,0 +1,17 @@
+# Weight Loss Group Challenge — all crawlers welcome, including AI crawlers.
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+User-agent: *
+Allow: /
+
+Sitemap: https://weightlossgroupchallenge.com/sitemap.xml

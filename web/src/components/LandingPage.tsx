@@ -423,6 +423,10 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
           </button>
         </div>
       </div>
+
+      <footer className="small" style={{ textAlign: 'center', padding: '24px 0 8px' }}>
+        <a href="/privacy.html">Privacy policy</a>
+      </footer>
     </div>
   )
 }

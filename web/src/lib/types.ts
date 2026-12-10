@@ -5,7 +5,15 @@ export type RankingMetric = 'percent' | 'lbs'
 export type GroupStatus = 'upcoming' | 'active' | 'finished' | 'closed'
 export type GroupKind = 'competition' | 'support'
 export type UnitPref = 'lbs' | 'kg'
-export type CheckInActivity = 'gym' | 'walk' | 'run'
+export type CheckInActivity =
+  | 'gym'
+  | 'walk'
+  | 'run'
+  | 'swim'
+  | 'bike'
+  | 'hike'
+  | 'yoga'
+  | 'sport'
 
 export interface Group {
   id: string
@@ -170,10 +178,20 @@ export const ACTIVITY_LABELS: Record<CheckInActivity, string> = {
   gym: 'At the gym',
   walk: 'Out for a walk',
   run: 'Out for a run',
+  swim: 'Out for a swim',
+  bike: 'Out for a bike ride',
+  hike: 'Out for a hike',
+  yoga: 'Did yoga',
+  sport: 'Played sport',
 }
 
 export const ACTIVITY_EMOJI: Record<CheckInActivity, string> = {
   gym: '🏋️',
   walk: '🚶',
   run: '🏃',
+  swim: '🏊',
+  bike: '🚴',
+  hike: '🥾',
+  yoga: '🧘',
+  sport: '🏅',
 }

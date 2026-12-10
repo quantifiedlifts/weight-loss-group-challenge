@@ -91,6 +91,11 @@ fun activityLabel(a: String): String = when (a) {
     "gym" -> "At the gym"
     "walk" -> "Out for a walk"
     "run" -> "Out for a run"
+    "swim" -> "Out for a swim"
+    "bike" -> "Out for a bike ride"
+    "hike" -> "Out for a hike"
+    "yoga" -> "Did yoga"
+    "sport" -> "Played sport"
     else -> a
 }
 
@@ -98,6 +103,11 @@ fun activityEmoji(a: String): String = when (a) {
     "gym" -> "🏋️"
     "walk" -> "🚶"
     "run" -> "🏃"
+    "swim" -> "🏊"
+    "bike" -> "🚴"
+    "hike" -> "🥾"
+    "yoga" -> "🧘"
+    "sport" -> "🏅"
     else -> "•"
 }
 

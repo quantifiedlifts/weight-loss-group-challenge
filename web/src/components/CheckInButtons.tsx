@@ -9,7 +9,16 @@ interface Props {
   onCheckedIn: () => void
 }
 
-const ACTIVITIES: CheckInActivity[] = ['gym', 'walk', 'run']
+const ACTIVITIES: CheckInActivity[] = [
+  'gym',
+  'walk',
+  'run',
+  'swim',
+  'bike',
+  'hike',
+  'yoga',
+  'sport',
+]
 
 /**
  * Big one-tap check-in buttons (plan §6b). One tap inserts a

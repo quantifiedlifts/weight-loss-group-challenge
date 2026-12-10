@@ -215,8 +215,10 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
             takes all. Zero cut.
           </li>
           <li>
-            <strong>Gym, walk and run check-ins</strong> — one tap, and the
-            whole group sees it. Hand out 💪 props.
+            <strong>
+              Gym, walk, run, swim, bike, hike, yoga and sport check-ins
+            </strong>{' '}
+            — one tap, and the whole group sees it. Hand out 💪 props.
           </li>
           <li>
             <strong>Fasting clock</strong> — start a fast and the timer runs

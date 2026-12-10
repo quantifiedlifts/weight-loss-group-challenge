@@ -372,9 +372,19 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         val gymBtn = act.primaryBtn("🏋️ At the gym") {}
         val walkBtn = act.primaryBtn("🚶 Out for a walk") {}
         val runBtn = act.primaryBtn("🏃 Out for a run") {}
+        val swimBtn = act.primaryBtn("🏊 Out for a swim") {}
+        val bikeBtn = act.primaryBtn("🚴 Out for a bike ride") {}
+        val hikeBtn = act.primaryBtn("🥾 Out for a hike") {}
+        val yogaBtn = act.primaryBtn("🧘 Did yoga") {}
+        val sportBtn = act.primaryBtn("🏅 Played sport") {}
         parent.addView(gymBtn)
         parent.addView(walkBtn)
         parent.addView(runBtn)
+        parent.addView(swimBtn)
+        parent.addView(bikeBtn)
+        parent.addView(hikeBtn)
+        parent.addView(yogaBtn)
+        parent.addView(sportBtn)
         val gymConfirm = act.primaryBtn("Check in at the gym") {}
         gymConfirm.visibility = View.GONE
         parent.addView(gymConfirm)
@@ -409,6 +419,11 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         gymConfirm.setOnClickListener { doCheckIn("gym", gymNameInput.text.toString().trim().ifBlank { null }) }
         walkBtn.setOnClickListener { doCheckIn("walk", null) }
         runBtn.setOnClickListener { doCheckIn("run", null) }
+        swimBtn.setOnClickListener { doCheckIn("swim", null) }
+        bikeBtn.setOnClickListener { doCheckIn("bike", null) }
+        hikeBtn.setOnClickListener { doCheckIn("hike", null) }
+        yogaBtn.setOnClickListener { doCheckIn("yoga", null) }
+        sportBtn.setOnClickListener { doCheckIn("sport", null) }
     }
 
     // ---- Weigh In tab ----

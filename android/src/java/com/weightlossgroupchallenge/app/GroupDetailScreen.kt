@@ -113,6 +113,15 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         headMain.addView(act.title(g.name, 28f))
         headRow.addView(headMain)
         val gearBtn = act.secondaryBtn("⚙️") {}
+        // secondaryBtn() is MATCH_PARENT width (full-width button) — inside
+        // this header row it took the whole row and squeezed the title to
+        // nothing (v1.0.22 bug). Force wrap-content so it's a small square
+        // button sized to its icon, sitting next to the title.
+        gearBtn.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, 0, 0, 0) }
+        gearBtn.minimumWidth = 0
         gearBtn.setOnClickListener { tab = "settings"; renderTabs(); renderTab() }
         headRow.addView(gearBtn)
         col.addView(headRow)

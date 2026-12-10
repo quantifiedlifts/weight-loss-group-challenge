@@ -137,7 +137,7 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
             type="button"
             aria-label="Group settings"
             title="Group settings"
-            style={{ flex: '0 0 auto', padding: '8px 12px', fontSize: 20 }}
+            style={{ flex: '0 0 auto', width: 'auto', marginTop: 0, padding: '8px 12px', fontSize: 20 }}
             onClick={() => setTab('settings')}
           >
             ⚙️

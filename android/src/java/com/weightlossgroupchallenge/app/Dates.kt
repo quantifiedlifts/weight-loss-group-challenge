@@ -15,10 +15,11 @@ fun addDays(iso: String, days: Long): String = toISODate(parseISODate(iso).plusD
 
 fun todayISO(): String = toISODate(LocalDate.now())
 
-fun nextJan1(): String {
+/** Default start for a new competition: Jan 2 of next year. */
+fun nextJan2(): String {
     val now = LocalDate.now()
-    val year = if (now.monthValue == 1 && now.dayOfMonth == 1) now.year else now.year + 1
-    return "$year-01-01"
+    val year = if (now.monthValue == 1 && now.dayOfMonth <= 2) now.year else now.year + 1
+    return "$year-01-02"
 }
 
 fun formatDate(iso: String): String {

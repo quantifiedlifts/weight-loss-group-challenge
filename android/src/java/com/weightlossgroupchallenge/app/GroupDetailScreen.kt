@@ -1086,7 +1086,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 }
             }
             closeCard.addView(act.label("Start date (YYYY-MM-DD)"))
-            val newStartInput = act.dateInput(nextJan1())
+            val newStartInput = act.dateInput(nextJan2())
             closeCard.addView(newStartInput)
             closeCard.addView(act.label("Duration (days)"))
             val newDurInput = act.input("", InputType.TYPE_CLASS_NUMBER)

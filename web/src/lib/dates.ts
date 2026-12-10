@@ -19,10 +19,11 @@ export function addDays(iso: string, days: number): string {
 }
 
 /** Next Jan 1 after today (Jan 1 of next year, unless today is Jan 1). */
-export function nextJan1(): string {
+/** Default start for a new competition: Jan 2 of next year. */
+export function nextJan2(): string {
   const now = new Date()
-  const year = now.getMonth() === 0 && now.getDate() === 1 ? now.getFullYear() : now.getFullYear() + 1
-  return `${year}-01-01`
+  const year = now.getMonth() === 0 && now.getDate() <= 2 ? now.getFullYear() : now.getFullYear() + 1
+  return `${year}-01-02`
 }
 
 export function formatDate(iso: string): string {

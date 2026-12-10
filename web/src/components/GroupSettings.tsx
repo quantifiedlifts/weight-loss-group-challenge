@@ -3,7 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { Cadence, Group, LeaderboardEntry, RankingMetric } from '../lib/types'
 import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
-import { addDays, formatDate, nextJan1, toISODate } from '../lib/dates'
+import { addDays, formatDate, nextJan2, toISODate } from '../lib/dates'
 
 interface Props {
   group: Group
@@ -49,7 +49,7 @@ export default function GroupSettings({ group, onGroupChanged }: Props) {
   const [inviteToken, setInviteToken] = useState(group.invite_token)
   const [copied, setCopied] = useState(false)
   // New competition (finished groups only).
-  const [newStart, setNewStart] = useState(nextJan1())
+  const [newStart, setNewStart] = useState(nextJan2())
   const [newDuration, setNewDuration] = useState(90)
   const [newCadence, setNewCadence] = useState<Cadence>('weekly')
   const [newRanking, setNewRanking] = useState<RankingMetric>('percent')

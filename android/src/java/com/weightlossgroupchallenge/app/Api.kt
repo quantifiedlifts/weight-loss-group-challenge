@@ -182,28 +182,33 @@ class Api(val supa: Supa) {
         name: String, kind: String, startDate: String, endDate: String?, cadence: String,
         rankingMetric: String, buyInCents: Int, chatLink: String, potNote: String, referralLink: String
     ): Res<Group> {
-        val body = JSONObject()
-            .put("name", name)
-            .put("admin_id", uid)
-            .put("kind", kind)
-            .put("start_date", startDate)
-            .put("end_date", if (endDate == null) JSONObject.NULL else endDate)
-            .put("cadence", cadence)
-            .put("ranking_metric", rankingMetric)
-            .put("buy_in_cents", buyInCents)
-            .put("group_chat_link", chatLink)
-            .put("pot_account_note", potNote)
-            .put("referral_link", referralLink)
-        return when (val r = supa.restObj("POST", "groups", "select=id,invite_code", body.toString(), "return=representation")) {
-            is Res.Ok -> {
-                // Re-read the full row (invite_token etc. are defaults).
-                val id = r.v.optString("id")
+        // Create the group server-side (create_group RPC): the admin id
+        // always comes from the login token, the creator is added as a
+        // member in the same transaction, and the new id comes back — no
+        // direct insert, no member insert, no read-back.
+        val params = JSONObject()
+            .put("p_name", name)
+            .put("p_kind", kind)
+            .put("p_start_date", startDate)
+            .put("p_end_date", if (endDate == null) JSONObject.NULL else endDate)
+            .put("p_cadence", cadence)
+            .put("p_ranking_metric", rankingMetric)
+            .put("p_buy_in_cents", buyInCents)
+            .put("p_group_chat_link", chatLink)
+            .put("p_pot_account_note", potNote)
+            .put("p_referral_link", referralLink)
+        return when (val r = supa.rpc("create_group", params)) {
+            is Res.Ok -> try {
+                val arr = JSONArray(r.v)
+                val row = arr.optJSONObject(0)
+                    ?: return Res.Err("Group was not created.")
+                val id = row.optString("id")
                 if (id.isBlank()) return Res.Err("Group was not created.")
-                when (val m = supa.rest("POST", "group_members", "", JSONObject().put("group_id", id).put("user_id", uid).toString())) {
-                    is Res.Err -> return Res.Err(m.msg)
-                    else -> {}
-                }
+                // Creator is already a member (done inside the RPC), so
+                // the full re-read passes the member-read policy.
                 getGroup(id)
+            } catch (e: Exception) {
+                Res.Err("Group was not created.")
             }
             is Res.Err -> Res.Err(r.msg)
         }

@@ -442,6 +442,10 @@ fun TextView.hideBox() {
 fun Context.scrollOf(content: View): ScrollView {
     val s = ScrollView(this)
     s.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    // Paint the theme background here too: the ScrollView is every
+    // screen's root, and it is rebuilt on a theme change — so each screen
+    // carries the right background even if the activity root is stale.
+    s.setBackgroundColor(Theme.bg)
     s.addView(content)
     return s
 }

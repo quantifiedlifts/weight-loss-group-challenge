@@ -16,7 +16,7 @@ export function getDisplayPrefs(): { font: FontSizePref; theme: ThemePref } {
   const theme = localStorage.getItem('wlc-theme')
   return {
     font: font === 'large' || font === 'xl' ? font : 'normal',
-    theme: theme === 'dark' ? 'dark' : 'light',
+    theme: theme === 'light' ? 'light' : 'dark',
   }
 }
 

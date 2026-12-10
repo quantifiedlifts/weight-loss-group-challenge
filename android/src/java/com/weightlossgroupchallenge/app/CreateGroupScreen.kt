@@ -58,7 +58,7 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
         compB.addView(referralInput)
 
         card.addView(act.label("Start date (YYYY-MM-DD)"))
-        val startInput = act.dateInput(nextJan1())
+        val startInput = act.dateInput(nextJan2())
         card.addView(startInput)
         card.addView(compA)
 
@@ -101,7 +101,7 @@ class CreateGroupScreen(private val act: MainActivity) : Screen {
             } else {
                 "A competition has an end date, a pot, and a winner."
             }
-            startInput.setText(if (support) todayISO() else nextJan1())
+            startInput.setText(if (support) todayISO() else nextJan2())
             compA.visibility = if (support) View.GONE else View.VISIBLE
             compB.visibility = if (support) View.GONE else View.VISIBLE
             refreshSummary()

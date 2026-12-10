@@ -269,7 +269,6 @@ export default function App() {
         )
       ) : view.name === 'create' ? (
         <CreateGroup
-          user={session.user}
           onCreated={(groupId) => setView({ name: 'group', groupId })}
           onCancel={() => setView({ name: 'groups' })}
         />

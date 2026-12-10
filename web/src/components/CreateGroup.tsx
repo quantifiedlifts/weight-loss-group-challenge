@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react'
-import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { Cadence, GroupKind, RankingMetric } from '../lib/types'
 import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
-import { addDays, formatDate, nextJan1, toISODate } from '../lib/dates'
+import { addDays, formatDate, nextJan2, toISODate } from '../lib/dates'
 
 interface Props {
-  user: User
   onCreated: (groupId: string) => void
   onCancel: () => void
 }
@@ -17,10 +15,10 @@ const METRICS: RankingMetric[] = ['percent', 'lbs']
 /** Create Group — admin-configurable settings per plan §3.
  * Two kinds: competition (dates, pot, winner) or support group
  * (no end date, no pot, no winner — just stay accountable together). */
-export default function CreateGroup({ user, onCreated, onCancel }: Props) {
+export default function CreateGroup({ onCreated, onCancel }: Props) {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<GroupKind>('competition')
-  const [startDate, setStartDate] = useState(nextJan1())
+  const [startDate, setStartDate] = useState(nextJan2())
   const [durationDays, setDurationDays] = useState(90)
   const [cadence, setCadence] = useState<Cadence>('weekly')
   const [rankingMetric, setRankingMetric] = useState<RankingMetric>('percent')
@@ -55,42 +53,38 @@ export default function CreateGroup({ user, onCreated, onCancel }: Props) {
     setError('')
     setBusy(true)
     try {
-      // Insert the group. invite_code comes from the DB default
-      // (generate_invite_code) — never set it client-side.
+      // Create the group server-side (create_group RPC): the admin id
+      // always comes from the login token, the creator is added as a
+      // member in the same transaction, and the new id + invite code
+      // come back — no direct insert, no member insert, no read-back.
       // Support groups have no end date, no cadence, no buy-in.
-      const { data: group, error: groupError } = await supabase
-        .from('groups')
-        .insert({
-          name: name.trim(),
-          admin_id: user.id,
-          kind,
-          start_date: startDate,
-          end_date: kind === 'support' ? null : endDate,
-          cadence: kind === 'support' ? 'weekly' : cadence,
-          ranking_metric: rankingMetric,
-          buy_in_cents: kind === 'support' ? 0 : buyInCents,
-          group_chat_link: groupChatLink.trim(),
-          pot_account_note: potAccountNote.trim(),
-          referral_link: referralLink.trim(),
-        })
-        .select('id, invite_code')
-        .single()
-      if (groupError) throw groupError
-      if (!group) throw new Error('Group was not created.')
-
-      // Creator joins as a member of their own group.
-      const { error: memberError } = await supabase
-        .from('group_members')
-        .insert({ group_id: group.id, user_id: user.id })
-      if (memberError) throw memberError
+      const { data, error: rpcError } = await supabase.rpc('create_group', {
+        p_name: name.trim(),
+        p_kind: kind,
+        p_start_date: startDate,
+        p_end_date: kind === 'support' ? null : endDate,
+        p_cadence: kind === 'support' ? 'weekly' : cadence,
+        p_ranking_metric: rankingMetric,
+        p_buy_in_cents: kind === 'support' ? 0 : buyInCents,
+        p_group_chat_link: groupChatLink.trim(),
+        p_pot_account_note: potAccountNote.trim(),
+        p_referral_link: referralLink.trim(),
+      })
+      if (rpcError) throw rpcError
+      const row = Array.isArray(data) ? data[0] : data
+      if (!row || !row.id) throw new Error('Group was not created.')
 
       setBusy(false)
       // Hand the new group id back so the app can open it. The detail
       // screen shows the invite code to share with the group.
-      onCreated(group.id as string)
+      onCreated(row.id as string)
     } catch (err) {
       setBusy(false)
-      setError(err instanceof Error ? err.message : 'Could not create the group.')
+      // Show the REAL message: PostgrestError and other non-Error
+      // throws carry .message too — only fall back to the generic line
+      // when there is no message at all.
+      const msg = (err as { message?: unknown } | null)?.message
+      setError(typeof msg === 'string' && msg ? msg : 'Could not create the group.')
     }
   }
 
@@ -124,7 +118,7 @@ export default function CreateGroup({ user, onCreated, onCancel }: Props) {
               className={kind === k ? 'selected' : ''}
               onClick={() => {
                 setKind(k)
-                setStartDate(k === 'support' ? toISODate(new Date()) : nextJan1())
+                setStartDate(k === 'support' ? toISODate(new Date()) : nextJan2())
               }}
             >
               {label}

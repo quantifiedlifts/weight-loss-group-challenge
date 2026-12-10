@@ -18,7 +18,7 @@ object Display {
         val p = ctx.getSharedPreferences("wlc_display", Context.MODE_PRIVATE)
         val s = p.getFloat("font_scale", 1f)
         fontScale = if (s in 1f..1.3f) s else 1f
-        dark = p.getBoolean("dark", false)
+        dark = p.getBoolean("dark", true)
     }
 
     fun save(ctx: Context, scale: Float, isDark: Boolean) {

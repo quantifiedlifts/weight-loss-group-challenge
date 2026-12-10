@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private val screenDisplayVersion = HashMap<Screen, Int>()
 
     private lateinit var container: FrameLayout
+    private lateinit var rootLayout: LinearLayout
     private lateinit var headerProfile: TextView
     private lateinit var headerSignOut: TextView
     private lateinit var headerBar: LinearLayout
@@ -78,6 +79,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Theme.bg)
+        rootLayout = root
         root.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         // Edge-to-edge (targetSdk 36): the status bar overlays the top of
         // the window, so pad the root below it — otherwise the header
@@ -267,6 +269,13 @@ class MainActivity : Activity() {
 
     /** Re-render the header with the current theme/text size. */
     private fun refreshHeader() {
+        // The activity root/container background was only set in onCreate,
+        // so after an in-place theme switch the area outside cards kept
+        // the old theme's colour (white band in dark theme, dark band in
+        // light theme) with unreadable headings on it. Re-apply it here —
+        // refreshHeader runs on every render and on every display change.
+        if (::rootLayout.isInitialized) rootLayout.setBackgroundColor(Theme.bg)
+        if (::container.isInitialized) container.setBackgroundColor(Theme.bg)
         headerBar.setBackgroundColor(Theme.surface)
         headerTitle.text = twoToneTitle()
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(18f))

@@ -201,12 +201,13 @@ export default function SoloTracker({ user }: { user: User }) {
             placeholder={`Weight (${unitPref})`}
             value={weight}
             onChange={(e) => setWeight(e.target.value)}
-            style={{ flex: 1 }}
+            style={{ flex: '1 1 0', minWidth: 130 }}
           />
           <input
             type="date"
             value={wDate}
             onChange={(e) => setWDate(e.target.value)}
+            style={{ flex: '0 0 150px', width: 150 }}
           />
         </div>
         <button className="btn btn-primary" type="submit" disabled={wBusy}>
@@ -238,6 +239,7 @@ export default function SoloTracker({ user }: { user: User }) {
             type="date"
             value={mDate}
             onChange={(e) => setMDate(e.target.value)}
+            style={{ flex: '0 0 150px', width: 150 }}
           />
         </div>
         <button className="btn" type="submit" disabled={mBusy}>

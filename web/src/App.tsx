@@ -171,6 +171,11 @@ export default function App() {
               </button>
             </>
           )}
+          {!session && view.name !== 'auth' && (
+            <button className="link-btn" type="button" onClick={() => setView({ name: 'auth', mode: 'signin' })}>
+              Sign in
+            </button>
+          )}
           {displayOpen && (
             <div className="display-menu">
               <h2>Display</h2>

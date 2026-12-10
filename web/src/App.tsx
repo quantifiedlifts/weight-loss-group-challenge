@@ -11,6 +11,7 @@ import JoinByLink from './components/JoinByLink'
 import LandingPage from './components/LandingPage'
 import DemoGroup from './components/DemoGroup'
 import AddToHomeScreen from './components/AddToHomeScreen'
+import { getDisplayPrefs, setFontPref, setThemePref, type FontSizePref, type ThemePref } from './lib/display'
 
 type View =
   | { name: 'landing' }
@@ -38,6 +39,10 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [checking, setChecking] = useState(true)
   const [view, setView] = useState<View>(() => initialView())
+  // Display settings live in the header gear menu (device-local prefs).
+  const [displayOpen, setDisplayOpen] = useState(false)
+  const [fontPref, setFontPrefState] = useState<FontSizePref>(() => getDisplayPrefs().font)
+  const [themePref, setThemePrefState] = useState<ThemePref>(() => getDisplayPrefs().theme)
   // True while the session came from a password-reset link: show the
   // set-a-new-password screen instead of the groups list.
   const [recovery, setRecovery] = useState(false)
@@ -121,23 +126,85 @@ export default function App() {
 
   return (
     <div className="app">
+      {displayOpen && <div className="menu-overlay" onClick={() => setDisplayOpen(false)} />}
       <header className="app-header">
-        <div className="app-brand">
+        <div
+          className="app-brand app-brand-link"
+          onClick={goGroups}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') goGroups()
+          }}
+          title="Go to My Groups"
+        >
           <img className="app-logo" src="/logo.png" alt="Weight Loss Group Challenge logo" />
           <h1>
             Weight Loss <span>Group Challenge</span>
           </h1>
         </div>
-        {session && (
-          <span style={{ display: 'flex', gap: 12 }}>
-            <button className="link-btn" type="button" onClick={() => setView({ name: 'profile' })}>
-              Profile
-            </button>
-            <button className="link-btn" type="button" onClick={signOut}>
-              Sign out
-            </button>
-          </span>
-        )}
+        <span className="header-actions">
+          <button
+            className="gear-btn"
+            type="button"
+            aria-label="Display settings"
+            onClick={() => {
+              // Re-read in case prefs changed from the landing page card.
+              setFontPrefState(getDisplayPrefs().font)
+              setThemePrefState(getDisplayPrefs().theme)
+              setDisplayOpen((o) => !o)
+            }}
+          >
+            ⚙️
+          </button>
+          {session && (
+            <>
+              <button className="link-btn" type="button" onClick={() => setView({ name: 'profile' })}>
+                Profile
+              </button>
+              <button className="link-btn" type="button" onClick={signOut}>
+                Sign out
+              </button>
+            </>
+          )}
+          {displayOpen && (
+            <div className="display-menu">
+              <h2>Display</h2>
+              <label>Text size</label>
+              <div className="segmented">
+                {(['normal', 'large', 'xl'] as FontSizePref[]).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={fontPref === f ? 'selected' : ''}
+                    onClick={() => {
+                      setFontPref(f)
+                      setFontPrefState(f)
+                    }}
+                  >
+                    {f === 'normal' ? 'Normal' : f === 'large' ? 'Large' : 'Extra large'}
+                  </button>
+                ))}
+              </div>
+              <label>Theme</label>
+              <div className="segmented">
+                {(['light', 'dark'] as ThemePref[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className={themePref === t ? 'selected' : ''}
+                    onClick={() => {
+                      setThemePref(t)
+                      setThemePrefState(t)
+                    }}
+                  >
+                    {t === 'light' ? 'Light' : 'Dark'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </span>
       </header>
 
       <AddToHomeScreen />
@@ -213,7 +280,7 @@ export default function App() {
         />
       ) : view.name === 'profile' ? (
         <div>
-          <button className="link-btn" type="button" onClick={() => setView({ name: 'groups' })}>
+          <button className="link-btn" type="button" style={{ fontWeight: 600 }} onClick={() => setView({ name: 'groups' })}>
             ← My Groups
           </button>
           <div style={{ marginTop: 12 }}>

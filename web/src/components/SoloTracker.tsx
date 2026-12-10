@@ -161,7 +161,7 @@ export default function SoloTracker({ user }: { user: User }) {
 
   return (
     <div className="card">
-      <h2>Track solo — no group needed</h2>
+      <h2>Log weight & measurements</h2>
       <p className="small muted" style={{ marginTop: -6 }}>
         Log your weight weekly and your measurements when you want. Same %
         math as the groups, just you vs you. Starting weight is the only

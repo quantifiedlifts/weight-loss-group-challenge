@@ -20,9 +20,9 @@ import {
   type SoloWeighIn,
 } from '../lib/solo'
 import { processAvatarFile } from '../lib/avatar'
-import { getDisplayPrefs, setFontPref, setThemePref, type FontSizePref, type ThemePref } from '../lib/display'
 import Avatar from './Avatar'
 import FastingClock from './FastingClock'
+import SoloTracker from './SoloTracker'
 import { FollowRequests, FollowersList, MyFollowCode } from './Following'
 
 /**
@@ -60,8 +60,6 @@ export default function ProfileScreen({ user }: { user: User }) {
   const [pwNotice, setPwNotice] = useState('')
   const [pwBusy, setPwBusy] = useState(false)
   const [avatarBusy, setAvatarBusy] = useState(false)
-  const [fontPref, setFontPrefState] = useState<FontSizePref>(() => getDisplayPrefs().font)
-  const [themePref, setThemePrefState] = useState<ThemePref>(() => getDisplayPrefs().theme)
 
   async function onAvatarFile(file: File) {
     if (!supabase) return
@@ -329,10 +327,11 @@ export default function ProfileScreen({ user }: { user: User }) {
             b != null,
         )
       : []
-  const maxChange = Math.max(
-    0,
-    ...measureBars.map((b) => (b.down == null ? 0 : Math.abs(b.down))),
-  )
+  // Bar fill is proportional to the CURRENT size relative to the largest
+  // spot in the latest set, so a visible bar exists from the very first
+  // log. Fill is green when the spot is at or below its first-log size
+  // (or there is no first log to compare), red when it grew.
+  const maxCurrent = Math.max(0, ...measureBars.map((b) => b.current))
 
   return (
     <div>
@@ -389,7 +388,7 @@ export default function ProfileScreen({ user }: { user: User }) {
           </div>
         ) : (
           <p className="muted" style={{ margin: '16px 0 0' }}>
-            No weigh-ins yet — log your first from Track solo.
+            No weigh-ins yet — log your first below.
           </p>
         )}
         {goalProgress != null && goalPct != null && (
@@ -423,7 +422,7 @@ export default function ProfileScreen({ user }: { user: User }) {
           </p>
         ) : (
           <p className="small muted">
-            No weigh-ins yet. Log your weight from Track solo and your journey
+            No weigh-ins yet. Log your weight below and your journey
             shows up here.
           </p>
         )}
@@ -458,12 +457,15 @@ export default function ProfileScreen({ user }: { user: User }) {
         </div>
       </div>
 
+      {/* Solo logging lives here now — Profile IS the solo tracker. */}
+      <SoloTracker user={user} />
+
       {/* Measurements as bars: inches/cm down per spot. */}
       <div className="card">
         <h2>Measurements</h2>
         {soloLatest && soloFirst ? (
           <div>
-            <p style={{ margin: '0 0 14px' }}>
+            <p style={{ margin: '0 0 10px' }}>
               Total {formatTotal(soloLatest, unitPref)} · down{' '}
               {unitPref === 'kg'
                 ? `${(inchesDown(soloFirst, soloLatest) * 2.54).toFixed(1)} cm`
@@ -505,7 +507,7 @@ export default function ProfileScreen({ user }: { user: User }) {
                           : 'measure-fill'
                       }
                       style={{
-                        width: `${b.down != null && maxChange > 0 ? Math.max(4, Math.round((Math.abs(b.down) / maxChange) * 100)) : 0}%`,
+                        width: `${maxCurrent > 0 ? Math.max(4, Math.round((b.current / maxCurrent) * 100)) : 0}%`,
                       }}
                     />
                   </div>
@@ -520,8 +522,8 @@ export default function ProfileScreen({ user }: { user: User }) {
         ) : (
           <p className="small muted">
             No measurements logged yet. They&apos;re optional — six standard
-            spots (waist, chest, hips, arm, thigh, neck). Log them from My
-            Groups → Track solo.
+            spots (waist, chest, hips, arm, thigh, neck). Log them in the
+            section above.
           </p>
         )}
       </div>
@@ -624,42 +626,6 @@ export default function ProfileScreen({ user }: { user: User }) {
       <MyFollowCode followCode={profile.follow_code} />
       <FollowRequests user={user} />
       <FollowersList user={user} />
-
-      <div className="card">
-        <h2>Display</h2>
-        <label>Text size</label>
-        <div className="segmented">
-          {(['normal', 'large', 'xl'] as FontSizePref[]).map((f) => (
-            <button
-              key={f}
-              type="button"
-              className={fontPref === f ? 'selected' : ''}
-              onClick={() => {
-                setFontPref(f)
-                setFontPrefState(f)
-              }}
-            >
-              {f === 'normal' ? 'Normal' : f === 'large' ? 'Large' : 'Extra large'}
-            </button>
-          ))}
-        </div>
-        <label>Theme</label>
-        <div className="segmented">
-          {(['light', 'dark'] as ThemePref[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              className={themePref === t ? 'selected' : ''}
-              onClick={() => {
-                setThemePref(t)
-                setThemePrefState(t)
-              }}
-            >
-              {t === 'light' ? 'Light' : 'Dark'}
-            </button>
-          ))}
-        </div>
-      </div>
 
       <div className="card">
         <h2>Change password</h2>

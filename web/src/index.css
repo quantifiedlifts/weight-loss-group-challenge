@@ -122,11 +122,55 @@ header.app-header h1 span {
   min-width: 0;
 }
 
+.app-brand-link {
+  cursor: pointer;
+}
+
 .app-logo {
   width: 44px;
   height: 44px;
   border-radius: 10px;
   flex: none;
+}
+
+.header-actions {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.gear-btn {
+  background: none;
+  border: none;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.display-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  width: 264px;
+  box-shadow: 0 8px 24px rgba(24, 36, 32, 0.18);
+  z-index: 30;
+}
+
+.display-menu h2 {
+  margin: 0 0 12px;
+  font-size: calc(17px * var(--fs, 1));
+}
+
+.menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
 }
 
 .hero-logo {
@@ -980,7 +1024,7 @@ html[data-theme='dark'] .card-accent {
 }
 
 .measure-bar-row {
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 
 .measure-bar-row:last-child {
@@ -992,7 +1036,7 @@ html[data-theme='dark'] .card-accent {
   justify-content: space-between;
   gap: 8px;
   font-size: calc(14px * var(--fs, 1));
-  margin-bottom: 5px;
+  margin-bottom: 3px;
 }
 
 .measure-bar-head strong {
@@ -1000,7 +1044,7 @@ html[data-theme='dark'] .card-accent {
 }
 
 .measure-track {
-  height: 8px;
+  height: 6px;
   background: var(--surface-raised);
   border-radius: 999px;
   overflow: hidden;

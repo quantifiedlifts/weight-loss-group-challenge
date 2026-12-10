@@ -1,6 +1,7 @@
 package com.weightlossgroupchallenge.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -80,6 +81,18 @@ class MainActivity : Activity() {
         headerBar.setPadding(hp, dp(10), hp, dp(10))
         headerBar.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
+        val logo = android.widget.ImageView(this)
+        logo.setImageResource(R.drawable.header_logo)
+        logo.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        logo.adjustViewBounds = true
+        // Same trophy/scale crop as the launcher icon (v1.0.11); its own
+        // dark background + rounded-corner transparency read cleanly on
+        // both light and dark headers, like the web header logo.
+        val llp = LinearLayout.LayoutParams(dp(40), dp(40))
+        llp.rightMargin = dp(8)
+        logo.layoutParams = llp
+        headerBar.addView(logo)
+
         val title = TextView(this)
         title.text = "Weight Loss Group Challenge"
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(18f))
@@ -87,7 +100,20 @@ class MainActivity : Activity() {
         title.setTextColor(Theme.accent)
         val tlp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         title.layoutParams = tlp
+        // Header title/logo tap goes home to My Groups (pop to root).
+        logo.setOnClickListener { popToRoot() }
+        title.setOnClickListener { popToRoot() }
         headerBar.addView(title)
+
+        // Display settings live in the header gear menu (device-local).
+        val gear = TextView(this)
+        gear.text = "⚙"
+        gear.contentDescription = "Display settings"
+        gear.setTextSize(TypedValue.COMPLEX_UNIT_SP, Display.sp(20f))
+        gear.setTextColor(Theme.accent)
+        gear.setPadding(dp(8), dp(4), dp(8), dp(4))
+        gear.setOnClickListener { showDisplaySettings() }
+        headerBar.addView(gear)
 
         headerProfile = TextView(this)
         headerProfile.text = "Profile"
@@ -95,7 +121,11 @@ class MainActivity : Activity() {
         headerProfile.setTextColor(Theme.accent)
         headerProfile.setTypeface(null, android.graphics.Typeface.BOLD)
         headerProfile.setPadding(dp(8), dp(4), dp(8), dp(4))
-        headerProfile.setOnClickListener { push(ProfileScreen(this)) }
+        headerProfile.setOnClickListener {
+            // No-op when Profile is already the current screen — don't
+            // stack a second Profile on top of itself.
+            if (stack.last() !is ProfileScreen) push(ProfileScreen(this))
+        }
         headerBar.addView(headerProfile)
 
         headerSignOut = TextView(this)
@@ -124,6 +154,32 @@ class MainActivity : Activity() {
 
         handleIntent(intent)
         bootstrap()
+    }
+
+    /** Display settings dialog: text size + light/dark theme (device-local). */
+    private fun showDisplaySettings() {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        val p = dp(16)
+        col.setPadding(p, p, p, p)
+        col.addView(label("Text size"))
+        val sizes = listOf("Normal", "Large", "Extra large")
+        val scales = listOf(1f, 1.15f, 1.3f)
+        val curScale = scales.indexOf(Display.fontScale).let { if (it < 0) 0 else it }
+        col.addView(segmented(sizes, curScale) { i ->
+            Display.save(this, scales[i], Display.dark)
+            recreate()
+        })
+        col.addView(label("Theme"))
+        col.addView(segmented(listOf("Light", "Dark"), if (Display.dark) 1 else 0) { i ->
+            Display.save(this, Display.fontScale, i == 1)
+            recreate()
+        })
+        AlertDialog.Builder(this)
+            .setTitle("Display")
+            .setView(col)
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -202,6 +258,12 @@ class MainActivity : Activity() {
             stack.removeLast()
             render()
         }
+    }
+
+    /** Pop back to the root screen (My Groups when signed in). */
+    fun popToRoot() {
+        while (stack.size > 1) stack.removeLast()
+        render()
     }
 
     fun replaceAll(s: Screen) {

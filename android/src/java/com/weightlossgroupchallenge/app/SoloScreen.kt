@@ -11,6 +11,7 @@ import android.widget.LinearLayout
  */
 class SoloScreen(private val act: MainActivity) : Screen {
     private var root: View? = null
+    private var embeddedRoot: View? = null
 
     private lateinit var content: LinearLayout
     private lateinit var err: android.widget.TextView
@@ -20,25 +21,37 @@ class SoloScreen(private val act: MainActivity) : Screen {
 
     override fun view(): View {
         if (root != null) return root!!
+        val scroll = act.scrollOf(buildCol(withBack = true))
+        root = scroll
+        return scroll
+    }
+
+    /**
+     * Content without the back button or scroll wrapper, for embedding in
+     * Profile — Profile IS the solo tracker now. The caller must call
+     * onShow() after adding this view so the forms/history load.
+     */
+    fun embeddedView(): View {
+        if (embeddedRoot != null) return embeddedRoot!!
+        val col = buildCol(withBack = false)
+        embeddedRoot = col
+        return col
+    }
+
+    private fun buildCol(withBack: Boolean): LinearLayout {
         val col = act.column()
-
-        col.addView(act.linkBtn("← Back") { act.pop() })
-
+        if (withBack) col.addView(act.linkBtn("← Back") { act.pop() })
         val card = act.card()
-        card.addView(act.title("Track solo — no group needed"))
+        card.addView(act.title(if (withBack) "Track solo — no group needed" else "Log weight & measurements"))
         card.addView(act.sub("Log your weight weekly and your measurements when you want. Same % math as the groups, just you vs you. Your weigh-ins here also count in every group you're in."))
         err = act.errorBox()
         notice = act.noticeBox()
         card.addView(err)
         card.addView(notice)
         col.addView(card)
-
         content = act.column()
         col.addView(content)
-
-        val scroll = act.scrollOf(col)
-        root = scroll
-        return scroll
+        return col
     }
 
     override fun onShow() = load()

@@ -242,9 +242,9 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
             whenever you want.
           </li>
           <li>
-            <strong>Track solo</strong> — no group at all. Log your weight
-            weekly and your measurements when you want; starting weight is
-            the only required bit.
+            <strong>Your Profile is your solo tracker</strong> — no group at
+            all. Log your weight weekly and your measurements when you want;
+            starting weight is the only required bit.
           </li>
         </ul>
       </div>

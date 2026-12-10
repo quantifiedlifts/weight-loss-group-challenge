@@ -10,13 +10,15 @@ import android.widget.TextView
 /**
  * Profile — redesigned: hero card (avatar, name, headline numbers,
  * goal progress), weight journey chart, stat tiles, measurement bars,
- * then the working parts: edit form, follow code/requests/followers,
- * display, change password, goal in each group, fasting clock.
+ * solo logging (weight + measurements, with history), then the working
+ * parts: edit form, follow code/requests/followers, change password,
+ * goal in each group, fasting clock.
  * Everything here reads data that already exists — solo weigh-ins,
  * solo measurements, profile check-ins, fasts.
  */
 class ProfileScreen(private val act: MainActivity) : Screen {
     private var root: View? = null
+    private var soloScreen: SoloScreen? = null
     private var tickHandler: Handler? = null
     private var tickRunnable: Runnable? = null
 
@@ -106,6 +108,9 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     if (startMs <= 0L) null else ((System.currentTimeMillis() - startMs) / 86400000L).toInt().coerceAtLeast(0)
                 }
 
+                // On-screen way out (was system-back only): back to My Groups.
+                col.addView(act.linkBtn("← My Groups") { act.pop() })
+
                 // ---- Hero: avatar, name, live status, headline numbers, goal. ----
                 val heroCard = act.card()
                 val heroRow = act.row()
@@ -153,7 +158,7 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     heroCard.addView(divider)
                     heroCard.addView(statsRow)
                 } else {
-                    heroCard.addView(act.sub("No weigh-ins yet — log your first from Track solo."))
+                    heroCard.addView(act.sub("No weigh-ins yet — log your first below."))
                 }
                 if (goalProgress != null && goalPct != null && pctLost != null) {
                     val goalRow = act.row()
@@ -181,7 +186,7 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     journeyCard.addView(act.body("${formatWeight(soloW[0].weightKg, unitPref)} · ${formatDate(soloW[0].weighedOn)}", 15f, true))
                     journeyCard.addView(act.sub("One weigh-in so far. Log more and the chart fills in."))
                 } else {
-                    journeyCard.addView(act.sub("No weigh-ins yet. Log your weight from Track solo and your journey shows up here."))
+                    journeyCard.addView(act.sub("No weigh-ins yet. Log your weight below and your journey shows up here."))
                 }
                 col.addView(journeyCard)
 
@@ -212,6 +217,11 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     "$checkInCount" to "check-ins",
                 )
                 col.addView(tilesCard)
+
+                // ---- Solo logging lives here now (was the Track solo screen). ----
+                val solo = soloScreen ?: SoloScreen(act).also { soloScreen = it }
+                col.addView(solo.embeddedView())
+                solo.onShow()
 
                 // ---- Measurements as bars: current size per spot + change since first. ----
                 val mCard = act.card()
@@ -244,7 +254,12 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                         if (b == null) null
                         else Triple(label, disp(b), if (a != null) disp(a - b) else null)
                     }
-                    val maxChange = rows.maxOfOrNull { it.third?.let { d -> kotlin.math.abs(d) } ?: 0.0 } ?: 0.0
+                    // Bar fill is proportional to the CURRENT size relative
+                    // to the largest spot in the latest set, so a visible
+                    // bar exists from the very first log. Green when the
+                    // spot is at or below its first-log size, red when it
+                    // grew.
+                    val maxCurrent = rows.maxOfOrNull { it.second } ?: 0.0
                     for ((label, current, down) in rows) {
                         val headRow = act.row()
                         val headMain = LinearLayout(act)
@@ -264,19 +279,19 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                         )
                         headRow.addView(changeView)
                         mCard.addView(headRow)
-                        val frac = if (down != null && maxChange > 0) (kotlin.math.abs(down) / maxChange).toFloat().coerceAtMost(1f) else 0f
+                        val frac = if (maxCurrent > 0) (current / maxCurrent).toFloat().coerceAtMost(1f) else 0f
                         val gained = down != null && down < 0
                         mCard.addView(act.progressBar(
-                            frac, 8,
+                            frac, 6,
                             if (gained) Theme.danger else Theme.accent, gained
                         ))
-                        mCard.addView(act.vspace(10))
+                        mCard.addView(act.vspace(6))
                     }
                     if (rows.isEmpty()) {
                         mCard.addView(act.sub("No measurements in your latest set yet."))
                     }
                 } else {
-                    mCard.addView(act.sub("No measurements logged yet. They're optional — six standard spots (waist, chest, hips, arm, thigh, neck). Log them from My Groups → Track solo."))
+                    mCard.addView(act.sub("No measurements logged yet. They're optional — six standard spots (waist, chest, hips, arm, thigh, neck). Log them in the section above."))
                 }
                 col.addView(mCard)
 
@@ -458,24 +473,6 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                     folCard.addView(row)
                 }
                 col.addView(folCard)
-
-                // Display: text size + light/dark theme (device-local).
-                val displayCard = act.card()
-                displayCard.addView(act.title("Display", 17f))
-                displayCard.addView(act.label("Text size"))
-                val sizes = listOf("Normal", "Large", "Extra large")
-                val scales = listOf(1f, 1.15f, 1.3f)
-                val curScale = scales.indexOf(Display.fontScale).let { if (it < 0) 0 else it }
-                displayCard.addView(act.segmented(sizes, curScale) { i ->
-                    Display.save(act, scales[i], Display.dark)
-                    act.recreate()
-                })
-                displayCard.addView(act.label("Theme"))
-                displayCard.addView(act.segmented(listOf("Light", "Dark"), if (Display.dark) 1 else 0) { i ->
-                    Display.save(act, Display.fontScale, i == 1)
-                    act.recreate()
-                })
-                col.addView(displayCard)
 
                 val pwCard = act.card()
                 pwCard.addView(act.title("Change password", 17f))

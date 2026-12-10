@@ -359,6 +359,53 @@ class Supa(ctx: Context) {
         return Res.Ok(Unit)
     }
 
+    // ---- Group pictures (same 'avatars' bucket, migration 013) ----
+    // Stored under groups/<groupId>/avatar.jpg. The storage policy only
+    // lets the group's admin write there; groups RLS already gates the
+    // avatar_url update to the admin too.
+
+    /** Public URL of a group's picture file. */
+    fun groupAvatarPublicUrl(groupId: String): String =
+        "$baseUrl/storage/v1/object/public/avatars/groups/$groupId/avatar.jpg"
+
+    /** Upload a downscaled JPEG group picture (upsert). Returns the public URL with a cache-buster. */
+    fun uploadGroupAvatar(groupId: String, bytes: ByteArray): Res<String> {
+        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        return try {
+            val url = URL("$baseUrl/storage/v1/object/avatars/groups/$groupId/avatar.jpg")
+            val c = url.openConnection() as HttpURLConnection
+            c.requestMethod = "POST"
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.doOutput = true
+            c.setRequestProperty("apikey", anonKey)
+            c.setRequestProperty("Authorization", "Bearer $accessToken")
+            c.setRequestProperty("Content-Type", "image/jpeg")
+            c.setRequestProperty("x-upsert", "true")
+            c.outputStream.use { it.write(bytes) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.readText() ?: ""
+            c.disconnect()
+            if (code !in 200..299) return Res.Err(errMsg(text, "Could not upload that photo."))
+            Res.Ok(groupAvatarPublicUrl(groupId) + "?v=" + System.currentTimeMillis())
+        } catch (e: Exception) {
+            Res.Err("Could not upload that photo. Check your connection.")
+        }
+    }
+
+    /** Delete a group's picture file (ignores a missing file). */
+    fun deleteGroupAvatar(groupId: String): Res<Unit> {
+        if (!ensureAuth()) return Res.Err("You are signed out — please sign in again.")
+        val (code, resp) = http(
+            "DELETE", "$baseUrl/storage/v1/object/avatars/groups/$groupId/avatar.jpg",
+            null, authHeaders()
+        )
+        if (code == 0) return Res.Err("Could not reach the server. Check your connection.")
+        if (code !in 200..299 && code != 404) return Res.Err(errMsg(resp, "Could not remove that photo."))
+        return Res.Ok(Unit)
+    }
+
     // ---- PostgREST ----
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")

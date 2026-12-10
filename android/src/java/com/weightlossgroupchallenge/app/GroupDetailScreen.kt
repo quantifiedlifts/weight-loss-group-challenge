@@ -104,7 +104,18 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         col.addView(err)
         val back = act.linkBtn("← My Groups") { act.pop() }
         col.addView(back)
-        col.addView(act.title(g.name, 22f))
+        // Header: group picture + name + a gear that opens Settings —
+        // the Settings tab is 7th and off-screen on a phone.
+        val headRow = act.row()
+        headRow.addView(act.avatarView(g.name, g.avatarUrl, 56))
+        val headMain = act.column()
+        headMain.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        headMain.addView(act.title(g.name, 28f))
+        headRow.addView(headMain)
+        val gearBtn = act.secondaryBtn("⚙️") {}
+        gearBtn.setOnClickListener { tab = "settings"; renderTabs(); renderTab() }
+        headRow.addView(gearBtn)
+        col.addView(headRow)
         val badges = act.row()
         badges.addView(act.badge(g.status))
         badges.addView(act.badge(if (g.kind == "support") "Support group" else "Competition"))
@@ -890,6 +901,58 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         val today = todayISO()
         val started = g.startDate <= today
         val isFinished = g.status == "finished"
+
+        // Group picture (013): admin-only, same flow as the profile photo
+        // — pick, downscale to 256px JPEG, upload to groups/<id>/avatar.jpg.
+        val picCard = act.card()
+        picCard.addView(act.title("Group picture", 17f))
+        val picErr = act.errorBox()
+        val picNotice = act.noticeBox()
+        picCard.addView(picErr)
+        picCard.addView(picNotice)
+        val picRow = act.row()
+        picRow.addView(act.avatarView(g.name, g.avatarUrl, 72))
+        val picCol = act.column()
+        val chooseBtn = act.secondaryBtn("Choose photo") {}
+        picCol.addView(chooseBtn)
+        if (g.avatarUrl != null) {
+            val removeBtn = act.linkBtn("Remove photo") {}
+            picCol.addView(removeBtn)
+            removeBtn.setOnClickListener {
+                removeBtn.isEnabled = false
+                bg {
+                    act.supa.deleteGroupAvatar(g.id)
+                    when (val r = act.api.updateGroup(g.id, org.json.JSONObject().put("avatar_url", org.json.JSONObject.NULL))) {
+                        is Res.Ok -> ui { picNotice.showNotice("Group picture removed."); load() }
+                        is Res.Err -> ui { removeBtn.isEnabled = true; picErr.showError(r.msg) }
+                    }
+                }
+            }
+        }
+        picRow.addView(picCol)
+        picCard.addView(picRow)
+        chooseBtn.setOnClickListener {
+            act.pickImage { uri ->
+                if (uri == null) return@pickImage
+                chooseBtn.isEnabled = false
+                chooseBtn.text = "Uploading…"
+                bg {
+                    val bytes = downscaleAvatar(act, uri)
+                    if (bytes == null) {
+                        ui { chooseBtn.isEnabled = true; chooseBtn.text = "Choose photo"; picErr.showError("That file is not a photo the browser can read.") }
+                        return@bg
+                    }
+                    when (val up = act.supa.uploadGroupAvatar(g.id, bytes)) {
+                        is Res.Ok -> when (val r = act.api.updateGroup(g.id, org.json.JSONObject().put("avatar_url", up.v))) {
+                            is Res.Ok -> ui { picNotice.showNotice("Group picture updated."); load() }
+                            is Res.Err -> ui { chooseBtn.isEnabled = true; chooseBtn.text = "Choose photo"; picErr.showError(r.msg) }
+                        }
+                        is Res.Err -> ui { chooseBtn.isEnabled = true; chooseBtn.text = "Choose photo"; picErr.showError("Could not process that photo.") }
+                    }
+                }
+            }
+        }
+        contentCol.addView(picCard)
 
         val inviteCard = act.card()
         inviteCard.addView(act.title("Invite link", 17f))

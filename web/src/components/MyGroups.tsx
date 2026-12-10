@@ -6,6 +6,7 @@ import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
 import { formatDate, nextWeighInDue } from '../lib/dates'
 import { FollowByCode, FollowingList } from './Following'
 import IosInstallBanner from './IosInstallBanner'
+import Avatar from './Avatar'
 
 interface Props {
   user: User
@@ -163,7 +164,10 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup, onJoinByLin
           onClick={() => onOpenGroup(g.id)}
           style={{ cursor: 'pointer' }}
         >
-          <div className="row-title">{g.name}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Avatar name={g.name} avatarUrl={g.avatar_url} size={48} />
+            <div className="row-title" style={{ flex: 1, minWidth: 0 }}>{g.name}</div>
+          </div>
           <div className="row-meta">
             {g.kind === 'support'
               ? `Started ${formatDate(g.start_date)} · No end date`

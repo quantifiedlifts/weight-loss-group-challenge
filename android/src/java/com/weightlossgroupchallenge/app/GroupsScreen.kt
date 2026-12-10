@@ -304,7 +304,12 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                 }
                 for (g in groups) {
                     val card = act.card()
-                    card.addView(act.title(g.name, 17f))
+                    val headRow = act.row()
+                    headRow.addView(act.avatarView(g.name, g.avatarUrl, 48))
+                    val titleTv = act.title(g.name, 17f)
+                    titleTv.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    headRow.addView(titleTv)
+                    card.addView(headRow)
                     card.addView(act.sub(
                         if (g.kind == "support") "Started ${formatDate(g.startDate)} · No end date"
                         else "${formatDate(g.startDate)} – ${if (g.endDate != null) formatDate(g.endDate!!) else "no end date"}"

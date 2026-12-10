@@ -31,6 +31,7 @@ export interface Group {
   group_chat_link: string
   pot_account_note: string
   referral_link: string
+  avatar_url: string | null
   winner_id: string | null
   created_at: string
 }

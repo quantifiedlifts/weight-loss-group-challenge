@@ -67,6 +67,7 @@ data class Group(
     val groupChatLink: String,
     val potAccountNote: String,
     val referralLink: String,
+    val avatarUrl: String?,
     val winnerId: String?
 ) {
     companion object {
@@ -86,6 +87,7 @@ data class Group(
             j.optString("group_chat_link", ""),
             j.optString("pot_account_note", ""),
             j.optString("referral_link", ""),
+            if (j.isNull("avatar_url")) null else j.optString("avatar_url"),
             if (j.isNull("winner_id")) null else j.optString("winner_id")
         )
     }

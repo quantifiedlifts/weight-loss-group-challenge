@@ -12,6 +12,7 @@ import Measurements from './Measurements'
 import PotScreen from './PotScreen'
 import MembersScreen from './MembersScreen'
 import GroupSettings from './GroupSettings'
+import Avatar from './Avatar'
 
 interface Props {
   user: User
@@ -120,12 +121,27 @@ export default function GroupDetail({ user, groupId, onBack }: Props) {
       </button>
 
       <div style={{ marginTop: 12 }}>
-        <h2 style={{ margin: '0 0 4px', fontSize: 22 }}>{group.name}</h2>
-        <div>
-          <span className="badge">{group.status}</span>
-          <span className="badge">{isSupport ? 'Support group' : 'Competition'}</span>
-          {isAdmin && <span className="badge accent">You are the admin</span>}
-          {group.winner_id && <span className="badge accent">Finished</span>}
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          <Avatar name={group.name} avatarUrl={group.avatar_url} size={56} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h2 style={{ margin: '0 0 4px', fontSize: 28 }}>{group.name}</h2>
+            <div>
+              <span className="badge">{group.status}</span>
+              <span className="badge">{isSupport ? 'Support group' : 'Competition'}</span>
+              {isAdmin && <span className="badge accent">You are the admin</span>}
+              {group.winner_id && <span className="badge accent">Finished</span>}
+            </div>
+          </div>
+          <button
+            className="btn btn-secondary"
+            type="button"
+            aria-label="Group settings"
+            title="Group settings"
+            style={{ flex: '0 0 auto', padding: '8px 12px', fontSize: 20 }}
+            onClick={() => setTab('settings')}
+          >
+            ⚙️
+          </button>
         </div>
         <p className="small muted" style={{ margin: '8px 0 0' }}>
           {isSupport ? (

@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase'
 import type { Cadence, Group, LeaderboardEntry, RankingMetric } from '../lib/types'
 import { CADENCE_LABELS, RANKING_LABELS } from '../lib/types'
 import { addDays, formatDate, nextJan2, toISODate } from '../lib/dates'
+import { processAvatarFile } from '../lib/avatar'
+import Avatar from './Avatar'
 
 interface Props {
   group: Group
@@ -50,6 +52,7 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
   const [busy, setBusy] = useState(false)
   const [inviteToken, setInviteToken] = useState(group.invite_token)
   const [copied, setCopied] = useState(false)
+  const [avatarBusy, setAvatarBusy] = useState(false)
   // New competition (finished groups only).
   const [newStart, setNewStart] = useState(nextJan2())
   const [newDuration, setNewDuration] = useState(90)
@@ -201,6 +204,57 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
     } catch {
       setError('Could not copy — copy the link manually.')
     }
+  }
+
+  // Group picture (013): same flow as the profile photo — downscale to
+  // 256px JPEG, same 'avatars' bucket under groups/<id>/avatar.jpg.
+  // Storage policy + groups RLS both require the admin.
+  async function uploadGroupPicture(file: File) {
+    if (!supabase) return
+    setError('')
+    setNotice('')
+    setAvatarBusy(true)
+    try {
+      const blob = await processAvatarFile(file)
+      const path = `groups/${group.id}/avatar.jpg`
+      const { error: upErr } = await supabase.storage
+        .from('avatars')
+        .upload(path, blob, { upsert: true, contentType: 'image/jpeg' })
+      if (upErr) throw new Error(upErr.message)
+      const { data } = supabase.storage.from('avatars').getPublicUrl(path)
+      // Cache-bust so a replaced photo shows at once instead of the old one.
+      const url = `${data.publicUrl}?v=${Date.now()}`
+      const { error: dbErr } = await supabase
+        .from('groups')
+        .update({ avatar_url: url })
+        .eq('id', group.id)
+      if (dbErr) throw new Error(dbErr.message)
+      setNotice('Group picture updated.')
+      onGroupChanged()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not upload that photo.')
+    }
+    setAvatarBusy(false)
+  }
+
+  async function removeGroupPicture() {
+    if (!supabase) return
+    setError('')
+    setNotice('')
+    setAvatarBusy(true)
+    try {
+      await supabase.storage.from('avatars').remove([`groups/${group.id}/avatar.jpg`])
+      const { error: dbErr } = await supabase
+        .from('groups')
+        .update({ avatar_url: null })
+        .eq('id', group.id)
+      if (dbErr) throw new Error(dbErr.message)
+      setNotice('Group picture removed.')
+      onGroupChanged()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not remove that photo.')
+    }
+    setAvatarBusy(false)
   }
 
   async function closeGroup(keepOpen: boolean) {
@@ -408,6 +462,42 @@ export default function GroupSettings({ group, user, isAdmin, onLeft, onGroupCha
 
   return (
     <div>
+      {isAdmin && (
+      <div className="card">
+        <h2>Group picture</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Avatar name={group.name} avatarUrl={group.avatar_url} size={72} />
+          <div>
+            <label className="btn btn-secondary" style={{ display: 'inline-block', cursor: avatarBusy ? 'default' : 'pointer' }}>
+              {avatarBusy ? 'Uploading…' : 'Choose photo'}
+              <input
+                type="file"
+                accept="image/*"
+                disabled={avatarBusy}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ''
+                  if (f) void uploadGroupPicture(f)
+                }}
+              />
+            </label>
+            {group.avatar_url && (
+              <button
+                className="link-btn"
+                type="button"
+                disabled={avatarBusy}
+                style={{ marginLeft: 12 }}
+                onClick={() => void removeGroupPicture()}
+              >
+                Remove photo
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      )}
+
       {isAdmin && (
       <div className="card">
         <h2>Invite link</h2>

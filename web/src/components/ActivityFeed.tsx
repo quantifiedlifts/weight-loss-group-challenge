@@ -26,6 +26,7 @@ type FeedItem =
       name: string
       activity: CheckInActivity
       gymName: string | null
+      customLabel: string | null
       checkInId: string
     }
   | { kind: 'fast-start'; id: string; at: string; name: string }
@@ -87,7 +88,7 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
 
     const { data: checkIns } = await supabase
       .from('profile_check_ins')
-      .select('id, checked_in_at, activity, gym_name, profiles!profile_check_ins_user_id_fkey(display_name)')
+      .select('id, checked_in_at, activity, gym_name, custom_label, profiles!profile_check_ins_user_id_fkey(display_name)')
       .in('user_id', memberIds)
       .order('checked_in_at', { ascending: false })
       .limit(FEED_LIMIT)
@@ -102,6 +103,7 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
         name: c.profiles?.display_name ?? 'Member',
         activity: c.activity,
         gymName: c.gym_name,
+        customLabel: c.custom_label,
         checkInId: c.id,
       })
     }
@@ -212,6 +214,15 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
           </>
         )
       case 'check-in':
+        // Custom check-ins show the user's own words, exactly as typed.
+        if (item.activity === 'custom') {
+          return (
+            <>
+              {ACTIVITY_EMOJI[item.activity]} <strong>{item.name}</strong>{' '}
+              {item.customLabel ?? 'did something else'}
+            </>
+          )
+        }
         return (
           <>
             {ACTIVITY_EMOJI[item.activity]} <strong>{item.name}</strong>{' '}

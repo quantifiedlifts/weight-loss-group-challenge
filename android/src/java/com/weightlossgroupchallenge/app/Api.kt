@@ -148,7 +148,7 @@ class Api(val supa: Supa) {
     /** One person's latest profile check-in (null if none). */
     fun latestCheckInFor(userId: String): Res<CheckInRow?> {
         return when (val r = supa.restArr("GET", "profile_check_ins",
-            "select=id,user_id,checked_in_at,activity,gym_name&user_id=${supa.eq(userId)}&order=checked_in_at.desc&limit=1")) {
+            "select=id,user_id,checked_in_at,activity,gym_name,custom_label&user_id=${supa.eq(userId)}&order=checked_in_at.desc&limit=1")) {
             is Res.Ok -> Res.Ok(if (r.v.length() == 0) null else CheckInRow.fromJson(r.v.getJSONObject(0)))
             is Res.Err -> Res.Err(r.msg)
         }
@@ -432,11 +432,12 @@ class Api(val supa: Supa) {
     // check-in shows in every group the member is in. The old per-group
     // check_ins table is superseded — do not use it.
 
-    fun insertCheckIn(activity: String, gymName: String?): Res<Unit> {
+    fun insertCheckIn(activity: String, gymName: String?, customLabel: String? = null): Res<Unit> {
         val body = JSONObject()
             .put("user_id", uid)
             .put("activity", activity)
             .put("gym_name", if (gymName.isNullOrBlank()) JSONObject.NULL else gymName)
+            .put("custom_label", if (customLabel.isNullOrBlank()) JSONObject.NULL else customLabel)
         return when (val r = supa.rest("POST", "profile_check_ins", "", body.toString())) {
             is Res.Ok -> Res.Ok(Unit)
             is Res.Err -> Res.Err(r.msg)
@@ -446,7 +447,7 @@ class Api(val supa: Supa) {
     fun checkInsFeed(memberIds: List<String>, limit: Int = 30): Res<List<CheckInRow>> {
         if (memberIds.isEmpty()) return Res.Ok(emptyList())
         return when (val r = supa.restArr("GET", "profile_check_ins",
-            "select=id,user_id,checked_in_at,activity,gym_name,profiles!profile_check_ins_user_id_fkey(display_name)&user_id=${supa.inList(memberIds)}&order=checked_in_at.desc&limit=$limit")) {
+            "select=id,user_id,checked_in_at,activity,gym_name,custom_label,profiles!profile_check_ins_user_id_fkey(display_name)&user_id=${supa.inList(memberIds)}&order=checked_in_at.desc&limit=$limit")) {
             is Res.Ok -> Res.Ok((0 until r.v.length()).map { CheckInRow.fromJson(r.v.getJSONObject(it)) })
             is Res.Err -> Res.Err(r.msg)
         }

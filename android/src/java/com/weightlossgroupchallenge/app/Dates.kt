@@ -96,7 +96,7 @@ fun activityLabel(a: String): String = when (a) {
     "bike" -> "Out for a bike ride"
     "hike" -> "Out for a hike"
     "yoga" -> "Did yoga"
-    "sport" -> "Played sport"
+    "custom" -> "Something else"
     else -> a
 }
 
@@ -108,9 +108,14 @@ fun activityEmoji(a: String): String = when (a) {
     "bike" -> "🚴"
     "hike" -> "🥾"
     "yoga" -> "🧘"
-    "sport" -> "🏅"
+    "custom" -> "✨"
     else -> "•"
 }
+
+/** Feed/badge text for a check-in: custom check-ins show the user's own
+ * words, exactly as typed; fixed activities show their label. */
+fun activityText(a: String, customLabel: String?): String =
+    if (a == "custom" && !customLabel.isNullOrBlank()) customLabel else activityLabel(a)
 
 /** Height in feet + decimal inches (audit D2). Decimal inches so
  * 6 ft 3 in = 190.5 cm round-trips exactly (integer inches drift 0.5 cm). */

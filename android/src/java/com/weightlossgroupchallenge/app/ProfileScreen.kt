@@ -146,7 +146,7 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 }
                 val liveBadges = ArrayList<TextView>()
                 if (lastCi != null && isLiveCheckIn(lastCi.checkedInAt)) {
-                    val b = act.badge("${activityEmoji(lastCi.activity)} ${activityLabel(lastCi.activity)} · ${timeAgo(lastCi.checkedInAt)}", true)
+                    val b = act.badge("${activityEmoji(lastCi.activity)} ${activityText(lastCi.activity, lastCi.customLabel)} · ${timeAgo(lastCi.checkedInAt)}", true)
                     heroCheckInBadge = b
                     liveBadges.add(b)
                 }
@@ -758,7 +758,7 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                                 timerTv.text = formatElapsed(fast!!.startedAt)
                                 heroFastBadge?.text = "⏱️ Fasting ${formatElapsedShort(fast!!.startedAt)}"
                                 if (lastCi != null && isLiveCheckIn(lastCi.checkedInAt)) {
-                                    heroCheckInBadge?.text = "${activityEmoji(lastCi.activity)} ${activityLabel(lastCi.activity)} · ${timeAgo(lastCi.checkedInAt)}"
+                                    heroCheckInBadge?.text = "${activityEmoji(lastCi.activity)} ${activityText(lastCi.activity, lastCi.customLabel)} · ${timeAgo(lastCi.checkedInAt)}"
                                 }
                                 h.postDelayed(this, 1000)
                             }

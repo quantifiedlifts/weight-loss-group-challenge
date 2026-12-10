@@ -219,7 +219,8 @@ export default function LandingPage({ onSignIn, onCreateAccount }: Props) {
           </li>
           <li>
             <strong>
-              Gym, walk, run, swim, bike, hike, yoga and sport check-ins
+              Gym, walk, run, swim, bike, hike and yoga check-ins — plus any
+              custom activity you type in
             </strong>{' '}
             — one tap, and the whole group sees it. Hand out 💪 props.
           </li>

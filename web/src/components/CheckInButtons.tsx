@@ -17,7 +17,7 @@ const ACTIVITIES: CheckInActivity[] = [
   'bike',
   'hike',
   'yoga',
-  'sport',
+  'custom',
 ]
 
 /**
@@ -28,6 +28,8 @@ const ACTIVITIES: CheckInActivity[] = [
 export default function CheckInButtons({ user, onCheckedIn }: Props) {
   const [gymName, setGymName] = useState('')
   const [showGymName, setShowGymName] = useState(false)
+  const [customLabel, setCustomLabel] = useState('')
+  const [showCustom, setShowCustom] = useState(false)
   const [busy, setBusy] = useState<CheckInActivity | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -37,19 +39,27 @@ export default function CheckInButtons({ user, onCheckedIn }: Props) {
     setError('')
     setNotice('')
     setBusy(activity)
+    const label = activity === 'custom' ? customLabel.trim() : ''
     const { error } = await supabase.from('profile_check_ins').insert({
       user_id: user.id,
       activity,
       gym_name: activity === 'gym' ? gymName.trim() || null : null,
+      custom_label: activity === 'custom' ? label || null : null,
     })
     setBusy(null)
     if (error) {
       setError(error.message)
       return
     }
-    setNotice(`Checked in — ${ACTIVITY_LABELS[activity].toLowerCase()}.`)
+    setNotice(
+      activity === 'custom'
+        ? `Checked in — ${label}.`
+        : `Checked in — ${ACTIVITY_LABELS[activity].toLowerCase()}.`,
+    )
     setShowGymName(false)
     setGymName('')
+    setShowCustom(false)
+    setCustomLabel('')
     onCheckedIn()
   }
 
@@ -67,6 +77,10 @@ export default function CheckInButtons({ user, onCheckedIn }: Props) {
               onClick={() => {
                 if (a === 'gym' && !showGymName) {
                   setShowGymName(true)
+                  return
+                }
+                if (a === 'custom' && !showCustom) {
+                  setShowCustom(true)
                   return
                 }
                 void checkIn(a)
@@ -108,6 +122,42 @@ export default function CheckInButtons({ user, onCheckedIn }: Props) {
                     onClick={() => void checkIn('gym')}
                   >
                     Check in at the gym
+                  </button>
+                </div>
+              </div>
+            )}
+            {a === 'custom' && showCustom && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label htmlFor="custom-activity">What did you do?</label>
+                <input
+                  id="custom-activity"
+                  type="text"
+                  value={customLabel}
+                  onChange={(e) => setCustomLabel(e.target.value)}
+                  placeholder="e.g. playing water polo"
+                  autoComplete="off"
+                />
+                <p className="small muted">
+                  Type what you did, then tap Log activity.
+                </p>
+                <div className="btn-row">
+                  <button
+                    className="btn btn-secondary"
+                    type="button"
+                    onClick={() => {
+                      setShowCustom(false)
+                      setCustomLabel('')
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={busy !== null || customLabel.trim() === ''}
+                    onClick={() => void checkIn('custom')}
+                  >
+                    Log activity
                   </button>
                 </div>
               </div>

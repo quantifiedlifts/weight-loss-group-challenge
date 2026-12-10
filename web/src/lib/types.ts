@@ -13,7 +13,7 @@ export type CheckInActivity =
   | 'bike'
   | 'hike'
   | 'yoga'
-  | 'sport'
+  | 'custom'
 
 export interface Group {
   id: string
@@ -103,6 +103,7 @@ export interface MemberStatus {
   last_check_in_activity: CheckInActivity | null
   last_check_in_at: string | null
   fasting_since: string | null
+  last_check_in_custom_label: string | null
 }
 
 export interface WeighIn {
@@ -144,6 +145,7 @@ export interface ProfileCheckIn {
   user_id: string
   activity: CheckInActivity
   gym_name: string | null
+  custom_label: string | null
   checked_in_at: string
   profiles?: { display_name: string } | null
 }
@@ -197,7 +199,7 @@ export const ACTIVITY_LABELS: Record<CheckInActivity, string> = {
   bike: 'Out for a bike ride',
   hike: 'Out for a hike',
   yoga: 'Did yoga',
-  sport: 'Played sport',
+  custom: 'Something else',
 }
 
 export const ACTIVITY_EMOJI: Record<CheckInActivity, string> = {
@@ -208,5 +210,5 @@ export const ACTIVITY_EMOJI: Record<CheckInActivity, string> = {
   bike: '🚴',
   hike: '🥾',
   yoga: '🧘',
-  sport: '🏅',
+  custom: '✨',
 }

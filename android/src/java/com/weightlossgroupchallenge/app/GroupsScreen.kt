@@ -254,7 +254,7 @@ class GroupsScreen(private val act: MainActivity) : Screen {
                     if (p.glp1Medication != null) card.addView(act.sub("On ${p.glp1Medication}"))
                     val badges = ArrayList<String>()
                     if (row.checkIn != null && isLiveCheckIn(row.checkIn.checkedInAt)) {
-                        badges.add("${activityEmoji(row.checkIn.activity)} ${activityLabel(row.checkIn.activity)} · ${timeAgo(row.checkIn.checkedInAt)}")
+                        badges.add("${activityEmoji(row.checkIn.activity)} ${activityText(row.checkIn.activity, row.checkIn.customLabel)} · ${timeAgo(row.checkIn.checkedInAt)}")
                     }
                     if (row.fast != null) {
                         badges.add("⏱️ Fasting ${formatElapsedShort(row.fast.startedAt)}")

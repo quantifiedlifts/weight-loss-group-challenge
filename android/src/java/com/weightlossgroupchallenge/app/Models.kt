@@ -157,7 +157,8 @@ data class MemberStatus(
     val userId: String,
     val lastCheckInActivity: String?,
     val lastCheckInAt: String?,
-    val fastingSince: String?
+    val fastingSince: String?,
+    val lastCheckInCustomLabel: String?
 ) {
     companion object {
         fun fromJson(j: JSONObject) = MemberStatus(
@@ -165,7 +166,8 @@ data class MemberStatus(
             j.optString("user_id"),
             if (j.isNull("last_check_in_activity")) null else j.optString("last_check_in_activity"),
             if (j.isNull("last_check_in_at")) null else j.optString("last_check_in_at"),
-            if (j.isNull("fasting_since")) null else j.optString("fasting_since")
+            if (j.isNull("fasting_since")) null else j.optString("fasting_since"),
+            if (j.isNull("last_check_in_custom_label")) null else j.optString("last_check_in_custom_label")
         )
     }
 }
@@ -261,6 +263,7 @@ data class CheckInRow(
     val userId: String,
     val activity: String,
     val gymName: String?,
+    val customLabel: String?,
     val checkedInAt: String,
     val displayName: String
 ) {
@@ -272,6 +275,7 @@ data class CheckInRow(
                 j.optString("user_id"),
                 j.optString("activity"),
                 if (j.isNull("gym_name")) null else j.optString("gym_name"),
+                if (j.isNull("custom_label")) null else j.optString("custom_label"),
                 j.optString("checked_in_at"),
                 p?.optString("display_name") ?: "Member"
             )

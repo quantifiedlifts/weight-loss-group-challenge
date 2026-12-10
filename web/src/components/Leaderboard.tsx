@@ -36,8 +36,12 @@ function StatusBadges({ status }: { status: MemberStatus | undefined }) {
   if (!status) return null
   const badges: string[] = []
   if (status.last_check_in_activity && isLiveCheckIn(status.last_check_in_at)) {
+    const activityText =
+      status.last_check_in_activity === 'custom' && status.last_check_in_custom_label
+        ? status.last_check_in_custom_label
+        : ACTIVITY_LABELS[status.last_check_in_activity]
     badges.push(
-      `${ACTIVITY_EMOJI[status.last_check_in_activity]} ${ACTIVITY_LABELS[status.last_check_in_activity]} · ${timeAgo(status.last_check_in_at as string)}`,
+      `${ACTIVITY_EMOJI[status.last_check_in_activity]} ${activityText} · ${timeAgo(status.last_check_in_at as string)}`,
     )
   }
   if (status.fasting_since) {

@@ -209,7 +209,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         if (status == null) return null
         val badges = ArrayList<String>()
         if (status.lastCheckInActivity != null && isLiveCheckIn(status.lastCheckInAt)) {
-            badges.add("${activityEmoji(status.lastCheckInActivity)} ${activityLabel(status.lastCheckInActivity)} · ${timeAgo(status.lastCheckInAt!!)}")
+            badges.add("${activityEmoji(status.lastCheckInActivity)} ${activityText(status.lastCheckInActivity, status.lastCheckInCustomLabel)} · ${timeAgo(status.lastCheckInAt!!)}")
         }
         if (status.fastingSince != null) {
             badges.add("⏱️ Fasting ${formatElapsedShort(status.fastingSince)}")
@@ -397,6 +397,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         gymNameInput.visibility = View.GONE
         gymHint.visibility = View.GONE
         var gymArmed = false
+        var customArmed = false
         val gymBtn = act.primaryBtn("🏋️ At the gym") {}
         val walkBtn = act.primaryBtn("🚶 Out for a walk") {}
         val runBtn = act.primaryBtn("🏃 Out for a run") {}
@@ -404,11 +405,21 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         val bikeBtn = act.primaryBtn("🚴 Out for a bike ride") {}
         val hikeBtn = act.primaryBtn("🥾 Out for a hike") {}
         val yogaBtn = act.primaryBtn("🧘 Did yoga") {}
-        val sportBtn = act.primaryBtn("🏅 Played sport") {}
+        val customBtn = act.primaryBtn("✨ Something else") {}
         val gymConfirm = act.primaryBtn("Check in at the gym") {}
         gymConfirm.visibility = View.GONE
         val gymCancel = act.secondaryBtn("Cancel") {}
         gymCancel.visibility = View.GONE
+        val customActLabel = act.label("What did you do?")
+        val customActInput = act.input("e.g. playing water polo")
+        val customHint = act.sub("Type what you did, then tap Log activity.", 13f)
+        val customLog = act.primaryBtn("Log activity") {}
+        val customCancel = act.secondaryBtn("Cancel") {}
+        customActLabel.visibility = View.GONE
+        customActInput.visibility = View.GONE
+        customHint.visibility = View.GONE
+        customLog.visibility = View.GONE
+        customCancel.visibility = View.GONE
         // Gym block sits right under the gym button, not below all 8
         // activities — otherwise the confirm is below the fold.
         parent.addView(gymBtn)
@@ -423,30 +434,42 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         parent.addView(bikeBtn)
         parent.addView(hikeBtn)
         parent.addView(yogaBtn)
-        parent.addView(sportBtn)
-        val allCheckInBtns = listOf(gymBtn, walkBtn, runBtn, swimBtn, bikeBtn, hikeBtn, yogaBtn, sportBtn, gymConfirm)
+        parent.addView(customBtn)
+        parent.addView(customActLabel)
+        parent.addView(customActInput)
+        parent.addView(customHint)
+        parent.addView(customLog)
+        parent.addView(customCancel)
+        val allCheckInBtns = listOf(gymBtn, walkBtn, runBtn, swimBtn, bikeBtn, hikeBtn, yogaBtn, customBtn, gymConfirm, customLog)
         var checkInBusy = false
         fun setCheckInBusy(busy: Boolean) {
             checkInBusy = busy
             for (b in allCheckInBtns) b.isEnabled = !busy
         }
 
-        fun doCheckIn(activity: String, gymName: String?) {
+        fun doCheckIn(activity: String, gymName: String? = null, customLabel: String? = null) {
             if (checkInBusy) return
             err.hideBox()
             notice.hideBox()
             setCheckInBusy(true)
             bg {
-                when (val r = act.api.insertCheckIn(activity, gymName)) {
+                when (val r = act.api.insertCheckIn(activity, gymName, customLabel)) {
                     is Res.Ok -> ui {
-                        notice.showNotice("Checked in — ${activityLabel(activity).lowercase()}.")
+                        notice.showNotice(if (activity == "custom") "Checked in — ${customLabel ?: ""}." else "Checked in — ${activityLabel(activity).lowercase()}.")
                         gymArmed = false
+                        customArmed = false
                         gymNameInput.setText("")
                         gymNameLabel.visibility = View.GONE
                         gymNameInput.visibility = View.GONE
                         gymHint.visibility = View.GONE
                         gymConfirm.visibility = View.GONE
                         gymCancel.visibility = View.GONE
+                        customActInput.setText("")
+                        customActLabel.visibility = View.GONE
+                        customActInput.visibility = View.GONE
+                        customHint.visibility = View.GONE
+                        customLog.visibility = View.GONE
+                        customCancel.visibility = View.GONE
                         renderTab()
                     }
                     is Res.Err -> ui { setCheckInBusy(false); err.showError(r.msg) }
@@ -481,8 +504,34 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         swimBtn.setOnClickListener { doCheckIn("swim", null) }
         bikeBtn.setOnClickListener { doCheckIn("bike", null) }
         hikeBtn.setOnClickListener { doCheckIn("hike", null) }
-        yogaBtn.setOnClickListener { doCheckIn("yoga", null) }
-        sportBtn.setOnClickListener { doCheckIn("sport", null) }
+        yogaBtn.setOnClickListener { doCheckIn("yoga") }
+        customCancel.setOnClickListener {
+            customArmed = false
+            customActInput.setText("")
+            customActLabel.visibility = View.GONE
+            customActInput.visibility = View.GONE
+            customHint.visibility = View.GONE
+            customLog.visibility = View.GONE
+            customCancel.visibility = View.GONE
+        }
+        customBtn.setOnClickListener {
+            if (checkInBusy) return@setOnClickListener
+            if (!customArmed) {
+                customArmed = true
+                customActLabel.visibility = View.VISIBLE
+                customActInput.visibility = View.VISIBLE
+                customHint.visibility = View.VISIBLE
+                customLog.visibility = View.VISIBLE
+                customCancel.visibility = View.VISIBLE
+            } else {
+                val label = customActInput.text.toString().trim()
+                if (label.isNotBlank()) doCheckIn("custom", customLabel = label)
+            }
+        }
+        customLog.setOnClickListener {
+            val label = customActInput.text.toString().trim()
+            if (label.isNotBlank()) doCheckIn("custom", customLabel = label)
+        }
     }
 
     // ---- Weigh In tab ----
@@ -577,7 +626,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
     private data class FeedItem(
         val kind: String, val id: String, val at: String, val name: String,
         val weightKg: Double? = null, val activity: String? = null,
-        val gymName: String? = null, val checkInId: String? = null
+        val gymName: String? = null, val customLabel: String? = null,
+        val checkInId: String? = null
     )
 
     private fun renderFeed(g: Group) {
@@ -597,7 +647,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 is Res.Err -> feedErr = r.msg
             }
             when (val r = act.api.checkInsFeed(memberIds)) {
-                is Res.Ok -> for (c in r.v) merged.add(FeedItem("check-in", "c-${c.id}", c.checkedInAt, c.displayName, activity = c.activity, gymName = c.gymName, checkInId = c.id))
+                is Res.Ok -> for (c in r.v) merged.add(FeedItem("check-in", "c-${c.id}", c.checkedInAt, c.displayName, activity = c.activity, gymName = c.gymName, customLabel = c.customLabel, checkInId = c.id))
                 is Res.Err -> if (feedErr == null) feedErr = r.msg
             }
             when (val r = act.api.fastsFor(memberIds)) {
@@ -640,7 +690,8 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     main.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     val text = when (item.kind) {
                         "weigh-in" -> "⚖️ ${item.name} weighed in — ${formatWeight(item.weightKg ?: 0.0, unitPref)}"
-                        "check-in" -> "${activityEmoji(item.activity ?: "")} ${item.name} ${activityLabel(item.activity ?: "").lowercase()}${if (!item.gymName.isNullOrBlank()) " at ${item.gymName}" else ""}"
+                        // Custom check-ins show the user's own words, exactly as typed.
+                        "check-in" -> if (item.activity == "custom" && !item.customLabel.isNullOrBlank()) "${activityEmoji(item.activity ?: "")} ${item.name} ${item.customLabel}" else "${activityEmoji(item.activity ?: "")} ${item.name} ${activityLabel(item.activity ?: "").lowercase()}${if (!item.gymName.isNullOrBlank()) " at ${item.gymName}" else ""}"
                         "fast-start" -> "⏱️ ${item.name} started a fast"
                         "fast-end" -> "⏱️ ${item.name} ended a fast"
                         "joined" -> "👋 ${item.name} joined the group"

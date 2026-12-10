@@ -474,11 +474,13 @@ fun Context.heroStat(value: String, label: String, accent: Boolean = false): Lin
     return s
 }
 
-/** Goal / measurement progress bar: rounded track + accent fill.
- * Width is set once the track is laid out. */
-fun Context.progressBar(progress: Float, heightDp: Int = 10): View {
+/** Goal / measurement progress bar: rounded track + fill.
+ * Width is set once the track is laid out. fromRight anchors the fill
+ * to the right edge (used for a measurement that grew — red, other way). */
+fun Context.progressBar(progress: Float, heightDp: Int = 10, fillColor: Int = Theme.accent, fromRight: Boolean = false): View {
     val track = LinearLayout(this)
     track.orientation = LinearLayout.HORIZONTAL
+    if (fromRight) track.gravity = Gravity.END
     val trackBg = GradientDrawable()
     trackBg.setColor(Theme.raised)
     trackBg.cornerRadius = dp(heightDp).toFloat()
@@ -488,7 +490,7 @@ fun Context.progressBar(progress: Float, heightDp: Int = 10): View {
     track.layoutParams = lp
     val fill = View(this)
     val fillBg = GradientDrawable()
-    fillBg.setColor(Theme.accent)
+    fillBg.setColor(fillColor)
     fillBg.cornerRadius = dp(heightDp).toFloat()
     fill.background = fillBg
     fill.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT)

@@ -122,9 +122,12 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>
-          Weight Loss <span>Group Challenge</span>
-        </h1>
+        <div className="app-brand">
+          <img className="app-logo" src="/logo.png" alt="Weight Loss Group Challenge logo" />
+          <h1>
+            Weight Loss <span>Group Challenge</span>
+          </h1>
+        </div>
         {session && (
           <span style={{ display: 'flex', gap: 12 }}>
             <button className="link-btn" type="button" onClick={() => setView({ name: 'profile' })}>

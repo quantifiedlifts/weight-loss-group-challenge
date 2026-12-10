@@ -213,7 +213,7 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                 )
                 col.addView(tilesCard)
 
-                // ---- Measurements as bars: inches/cm down per spot. ----
+                // ---- Measurements as bars: current size per spot + change since first. ----
                 val mCard = act.card()
                 mCard.addView(act.title("Measurements", 17f))
                 if (soloM.isNotEmpty()) {
@@ -228,38 +228,52 @@ class ProfileScreen(private val act: MainActivity) : Screen {
                             "Total ${String.format("%.1f", total / 2.54)} in · down ${String.format("%.1f", downIn)} in so far",
                         bold = true
                     ))
-                    val fields = listOf(
+                    val unit = if (unitPref == "kg") "cm" else "in"
+                    fun disp(cm: Double) = if (unitPref == "kg") cm else cm / 2.54
+                    // One row per spot in the latest set: current size always
+                    // shows; change is null when the first set never logged it.
+                    val rows = listOf(
                         "Waist" to (first.waistCm to latest.waistCm),
                         "Chest" to (first.chestCm to latest.chestCm),
                         "Hips" to (first.hipsCm to latest.hipsCm),
                         "Arm" to (first.armCm to latest.armCm),
                         "Thigh" to (first.thighCm to latest.thighCm),
                         "Neck" to (first.neckCm to latest.neckCm)
-                    )
-                    val downs = fields.mapNotNull { (label, pair) ->
+                    ).mapNotNull { (label, pair) ->
                         val (a, b) = pair
-                        if (a != null && b != null) {
-                            val down = if (unitPref == "kg") a - b else (a - b) / 2.54
-                            label to down
-                        } else null
+                        if (b == null) null
+                        else Triple(label, disp(b), if (a != null) disp(a - b) else null)
                     }
-                    val maxDown = downs.maxOfOrNull { it.second } ?: 0.0
-                    for ((label, down) in downs) {
+                    val maxChange = rows.maxOfOrNull { it.third?.let { d -> kotlin.math.abs(d) } ?: 0.0 } ?: 0.0
+                    for ((label, current, down) in rows) {
                         val headRow = act.row()
                         val headMain = LinearLayout(act)
                         headMain.orientation = LinearLayout.VERTICAL
                         headMain.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                        headMain.addView(act.body(label, 14f, true))
+                        headMain.addView(act.body("$label · ${String.format("%.1f", current)} $unit", 14f, true))
                         headRow.addView(headMain)
-                        val sign = if (down > 0) "−" else if (down < 0) "+" else ""
-                        headRow.addView(act.body("$sign${String.format("%.1f", kotlin.math.abs(down))} ${if (unitPref == "kg") "cm" else "in"}", 14f, true))
+                        val changeText = if (down == null) "—" else {
+                            val sign = if (down > 0) "−" else if (down < 0) "+" else ""
+                            "$sign${String.format("%.1f", kotlin.math.abs(down))} $unit"
+                        }
+                        val changeView = act.body(changeText, 14f, true)
+                        changeView.setTextColor(
+                            if (down == null || down == 0.0) Theme.muted
+                            else if (down > 0) Theme.accent
+                            else Theme.danger
+                        )
+                        headRow.addView(changeView)
                         mCard.addView(headRow)
-                        val frac = if (maxDown > 0 && down > 0) (down / maxDown).toFloat() else 0f
-                        mCard.addView(act.progressBar(frac, 8))
+                        val frac = if (down != null && maxChange > 0) (kotlin.math.abs(down) / maxChange).toFloat().coerceAtMost(1f) else 0f
+                        val gained = down != null && down < 0
+                        mCard.addView(act.progressBar(
+                            frac, 8,
+                            if (gained) Theme.danger else Theme.accent, gained
+                        ))
                         mCard.addView(act.vspace(10))
                     }
-                    if (downs.isEmpty()) {
-                        mCard.addView(act.sub("No matching measurements yet — log the same spots twice to see inches down."))
+                    if (rows.isEmpty()) {
+                        mCard.addView(act.sub("No measurements in your latest set yet."))
                     }
                 } else {
                     mCard.addView(act.sub("No measurements logged yet. They're optional — six standard spots (waist, chest, hips, arm, thigh, neck). Log them from My Groups → Track solo."))

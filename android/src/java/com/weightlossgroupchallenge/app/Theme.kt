@@ -44,6 +44,8 @@ object Theme {
     val muted get() = if (Display.dark) Color.parseColor("#9db0a5") else Color.parseColor("#6b7a70")
     val hint get() = if (Display.dark) Color.parseColor("#7a8a80") else Color.parseColor("#9aa8a0")
     val accent get() = Color.parseColor("#178a4c")
+    /** Red for a measurement that grew (or any loss-reversal). */
+    val danger get() = if (Display.dark) Color.parseColor("#ef5350") else Color.parseColor("#b3261e")
     val accentSoft get() = if (Display.dark) Color.parseColor("#1e3a2b") else Color.parseColor("#e6f4ec")
     val accentText get() = if (Display.dark) Color.parseColor("#7ed6a5") else Color.parseColor("#0f6b39")
     val errorText get() = if (Display.dark) Color.parseColor("#ffb4a8") else Color.parseColor("#b3261e")

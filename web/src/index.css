@@ -115,6 +115,27 @@ header.app-header h1 span {
   color: var(--accent);
 }
 
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  flex: none;
+}
+
+.hero-logo {
+  display: block;
+  width: min(280px, 72%);
+  margin: 0 auto 16px;
+  border-radius: 16px;
+}
+
 .link-btn {
   background: none;
   border: none;
@@ -989,4 +1010,22 @@ html[data-theme='dark'] .card-accent {
   height: 100%;
   background: var(--accent);
   border-radius: 999px;
+}
+
+/* A spot that grew fills red from the other side. */
+.measure-fill.gain {
+  background: var(--danger);
+  margin-left: auto;
+}
+
+.measure-change.loss {
+  color: var(--accent);
+}
+
+.measure-change.gain {
+  color: var(--danger);
+}
+
+.measure-change.flat {
+  color: var(--muted);
 }

@@ -307,21 +307,32 @@ export default function ProfileScreen({ user }: { user: User }) {
   })()
   const liveCheckIn = lastCheckIn && isLiveCheckIn(lastCheckIn.checked_in_at)
 
-  // Measurement bars: inches/cm down per spot, first set vs latest.
+  // Measurement bars: current size per spot + change since the first set.
+  // A row shows for every spot in the latest set, so sizes are visible
+  // even after a single log; the change is null when the first set never
+  // logged that spot, and 0.0 when first == latest.
   const measureBars =
-    soloFirst && soloLatest
+    soloLatest
       ? SOLO_MEASURE_FIELDS.map((f) => {
-          const a = soloFirst[f.key]
           const b = soloLatest[f.key]
-          if (typeof a !== 'number' || typeof b !== 'number') return null
-          const downCm = a - b
+          if (typeof b !== 'number') return null
+          const a = soloFirst?.[f.key]
+          const toDisplay = (cm: number) =>
+            unitPref === 'kg' ? cm : cm / 2.54
           return {
             label: f.label,
-            down: unitPref === 'kg' ? downCm : downCm / 2.54,
+            current: toDisplay(b),
+            down: typeof a === 'number' ? toDisplay(a - b) : null,
           }
-        }).filter((b): b is { label: string; down: number } => b != null)
+        }).filter(
+          (b): b is { label: string; current: number; down: number | null } =>
+            b != null,
+        )
       : []
-  const maxDown = Math.max(0, ...measureBars.map((b) => b.down))
+  const maxChange = Math.max(
+    0,
+    ...measureBars.map((b) => (b.down == null ? 0 : Math.abs(b.down))),
+  )
 
   return (
     <div>
@@ -463,18 +474,38 @@ export default function ProfileScreen({ user }: { user: User }) {
               measureBars.map((b) => (
                 <div key={b.label} className="measure-bar-row">
                   <div className="measure-bar-head">
-                    <span>{b.label}</span>
-                    <strong>
-                      {b.down > 0 ? '−' : b.down < 0 ? '+' : ''}
-                      {Math.abs(b.down).toFixed(1)}{' '}
-                      {unitPref === 'kg' ? 'cm' : 'in'}
+                    <span>
+                      {b.label} ·{' '}
+                      <strong>
+                        {b.current.toFixed(1)}{' '}
+                        {unitPref === 'kg' ? 'cm' : 'in'}
+                      </strong>
+                    </span>
+                    <strong
+                      className={
+                        b.down == null
+                          ? 'measure-change flat'
+                          : b.down > 0
+                            ? 'measure-change loss'
+                            : b.down < 0
+                              ? 'measure-change gain'
+                              : 'measure-change flat'
+                      }
+                    >
+                      {b.down == null
+                        ? '—'
+                        : `${b.down > 0 ? '−' : b.down < 0 ? '+' : ''}${Math.abs(b.down).toFixed(1)} ${unitPref === 'kg' ? 'cm' : 'in'}`}
                     </strong>
                   </div>
                   <div className="measure-track">
                     <div
-                      className="measure-fill"
+                      className={
+                        b.down != null && b.down < 0
+                          ? 'measure-fill gain'
+                          : 'measure-fill'
+                      }
                       style={{
-                        width: `${maxDown > 0 && b.down > 0 ? Math.max(4, Math.round((b.down / maxDown) * 100)) : 0}%`,
+                        width: `${b.down != null && maxChange > 0 ? Math.max(4, Math.round((Math.abs(b.down) / maxChange) * 100)) : 0}%`,
                       }}
                     />
                   </div>
@@ -482,8 +513,7 @@ export default function ProfileScreen({ user }: { user: User }) {
               ))
             ) : (
               <p className="small muted">
-                No matching measurements yet — log the same spots twice to see
-                inches down.
+                No measurements in your latest set yet.
               </p>
             )}
           </div>

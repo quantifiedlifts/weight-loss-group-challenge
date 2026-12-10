@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { CheckInActivity } from '../lib/types'
@@ -49,6 +49,7 @@ export default function CheckInButtons({ user, onCheckedIn }: Props) {
     }
     setNotice(`Checked in — ${ACTIVITY_LABELS[activity].toLowerCase()}.`)
     setShowGymName(false)
+    setGymName('')
     onCheckedIn()
   }
 
@@ -58,58 +59,62 @@ export default function CheckInButtons({ user, onCheckedIn }: Props) {
       {notice && <div className="notice">{notice}</div>}
       <div className="checkin-grid">
         {ACTIVITIES.map((a) => (
-          <button
-            key={a}
-            className="checkin-btn"
-            type="button"
-            disabled={busy !== null}
-            onClick={() => {
-              if (a === 'gym' && !showGymName) {
-                setShowGymName(true)
-                return
-              }
-              void checkIn(a)
-            }}
-          >
-            <span className="checkin-emoji">{ACTIVITY_EMOJI[a]}</span>
-            <span>{ACTIVITY_LABELS[a]}</span>
-            {busy === a && <span className="small muted">…</span>}
-          </button>
-        ))}
-      </div>
-      {showGymName && (
-        <div>
-          <label htmlFor="gym-name">Gym name (optional)</label>
-          <input
-            id="gym-name"
-            type="text"
-            value={gymName}
-            onChange={(e) => setGymName(e.target.value)}
-            placeholder="e.g. Planet Fitness Maple Ridge"
-            autoComplete="off"
-          />
-          <div className="btn-row">
+          <Fragment key={a}>
             <button
-              className="btn btn-secondary"
-              type="button"
-              onClick={() => {
-                setShowGymName(false)
-                setGymName('')
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              className="btn"
+              className="checkin-btn"
               type="button"
               disabled={busy !== null}
-              onClick={() => void checkIn('gym')}
+              onClick={() => {
+                if (a === 'gym' && !showGymName) {
+                  setShowGymName(true)
+                  return
+                }
+                void checkIn(a)
+              }}
             >
-              Check in at the gym
+              <span className="checkin-emoji">{ACTIVITY_EMOJI[a]}</span>
+              <span>{ACTIVITY_LABELS[a]}</span>
+              {busy === a && <span className="small muted">…</span>}
             </button>
-          </div>
-        </div>
-      )}
+            {a === 'gym' && showGymName && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label htmlFor="gym-name">Gym name (optional)</label>
+                <input
+                  id="gym-name"
+                  type="text"
+                  value={gymName}
+                  onChange={(e) => setGymName(e.target.value)}
+                  placeholder="e.g. Planet Fitness Maple Ridge"
+                  autoComplete="off"
+                />
+                <p className="small muted">
+                  Type the gym, then tap Check in at the gym.
+                </p>
+                <div className="btn-row">
+                  <button
+                    className="btn btn-secondary"
+                    type="button"
+                    onClick={() => {
+                      setShowGymName(false)
+                      setGymName('')
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void checkIn('gym')}
+                  >
+                    Check in at the gym
+                  </button>
+                </div>
+              </div>
+            )}
+          </Fragment>
+        ))}
+      </div>
     </div>
   )
 }

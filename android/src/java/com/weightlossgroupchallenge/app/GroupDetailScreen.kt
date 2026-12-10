@@ -381,10 +381,10 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         parent.addView(notice)
         val gymNameLabel = act.label("Gym name (optional)")
         val gymNameInput = act.input("e.g. Planet Fitness Maple Ridge")
+        val gymHint = act.sub("Type the gym, then tap Check in at the gym.", 13f)
         gymNameLabel.visibility = View.GONE
         gymNameInput.visibility = View.GONE
-        parent.addView(gymNameLabel)
-        parent.addView(gymNameInput)
+        gymHint.visibility = View.GONE
         var gymArmed = false
         val gymBtn = act.primaryBtn("🏋️ At the gym") {}
         val walkBtn = act.primaryBtn("🚶 Out for a walk") {}
@@ -394,7 +394,18 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         val hikeBtn = act.primaryBtn("🥾 Out for a hike") {}
         val yogaBtn = act.primaryBtn("🧘 Did yoga") {}
         val sportBtn = act.primaryBtn("🏅 Played sport") {}
+        val gymConfirm = act.primaryBtn("Check in at the gym") {}
+        gymConfirm.visibility = View.GONE
+        val gymCancel = act.secondaryBtn("Cancel") {}
+        gymCancel.visibility = View.GONE
+        // Gym block sits right under the gym button, not below all 8
+        // activities — otherwise the confirm is below the fold.
         parent.addView(gymBtn)
+        parent.addView(gymNameLabel)
+        parent.addView(gymNameInput)
+        parent.addView(gymHint)
+        parent.addView(gymConfirm)
+        parent.addView(gymCancel)
         parent.addView(walkBtn)
         parent.addView(runBtn)
         parent.addView(swimBtn)
@@ -402,12 +413,6 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         parent.addView(hikeBtn)
         parent.addView(yogaBtn)
         parent.addView(sportBtn)
-        val gymConfirm = act.primaryBtn("Check in at the gym") {}
-        gymConfirm.visibility = View.GONE
-        parent.addView(gymConfirm)
-        val gymCancel = act.secondaryBtn("Cancel") {}
-        gymCancel.visibility = View.GONE
-        parent.addView(gymCancel)
         val allCheckInBtns = listOf(gymBtn, walkBtn, runBtn, swimBtn, bikeBtn, hikeBtn, yogaBtn, sportBtn, gymConfirm)
         var checkInBusy = false
         fun setCheckInBusy(busy: Boolean) {
@@ -425,8 +430,10 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                     is Res.Ok -> ui {
                         notice.showNotice("Checked in — ${activityLabel(activity).lowercase()}.")
                         gymArmed = false
+                        gymNameInput.setText("")
                         gymNameLabel.visibility = View.GONE
                         gymNameInput.visibility = View.GONE
+                        gymHint.visibility = View.GONE
                         gymConfirm.visibility = View.GONE
                         gymCancel.visibility = View.GONE
                         renderTab()
@@ -437,8 +444,10 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         }
         gymCancel.setOnClickListener {
             gymArmed = false
+            gymNameInput.setText("")
             gymNameLabel.visibility = View.GONE
             gymNameInput.visibility = View.GONE
+            gymHint.visibility = View.GONE
             gymConfirm.visibility = View.GONE
             gymCancel.visibility = View.GONE
         }
@@ -448,6 +457,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 gymArmed = true
                 gymNameLabel.visibility = View.VISIBLE
                 gymNameInput.visibility = View.VISIBLE
+                gymHint.visibility = View.VISIBLE
                 gymConfirm.visibility = View.VISIBLE
                 gymCancel.visibility = View.VISIBLE
             } else {

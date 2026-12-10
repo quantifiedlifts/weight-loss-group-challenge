@@ -88,7 +88,16 @@ export default function MyGroups({ user, onOpenGroup, onCreateGroup, onJoinByLin
     setJoinError('')
     setJoinNotice('')
     setJoining(true)
-    const { error } = await supabase.rpc('join_group_by_code', { p_code: trimmed })
+    // A pasted full invite link lands in this field too (the input
+    // uppercases as you type, so the token must be lowercased back).
+    // Extract the token after the last "/" and join by token instead.
+    const pastedLink = trimmed.includes('/')
+    const token = pastedLink
+      ? trimmed.slice(trimmed.lastIndexOf('/') + 1).split('?')[0].trim().toLowerCase()
+      : ''
+    const { error } = pastedLink && token
+      ? await supabase.rpc('join_group_by_token', { p_token: token })
+      : await supabase.rpc('join_group_by_code', { p_code: trimmed })
     setJoining(false)
     if (error) {
       setJoinError(error.message)

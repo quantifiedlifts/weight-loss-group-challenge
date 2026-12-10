@@ -64,7 +64,12 @@ class GroupsScreen(private val act: MainActivity) : Screen {
             joinNotice.hideBox()
             joinBtn.isEnabled = false
             bg {
-                when (val r = act.api.joinByCode(code)) {
+                // A pasted full invite link lands in this field too:
+                // extract the token after the last "/" and join by token.
+                val byToken = code.contains("/")
+                val token = if (byToken) code.substringAfterLast("/").substringBefore("?").trim() else ""
+                val r = if (byToken && token.isNotBlank()) act.api.joinByToken(token) else act.api.joinByCode(code)
+                when (r) {
                     is Res.Ok -> ui {
                         joinBtn.isEnabled = true
                         codeInput.setText("")

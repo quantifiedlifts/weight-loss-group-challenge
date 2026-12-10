@@ -891,13 +891,13 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
         })
         if (started) formCard.addView(act.sub("Locked — the start date has passed."))
         formCard.addView(act.label("Start date (YYYY-MM-DD)"))
-        val startInput = act.input(g.startDate)
+        val startInput = act.dateInput(g.startDate)
         startInput.isEnabled = !started
         formCard.addView(startInput)
         var endInput: android.widget.EditText? = null
         if (!isSupport) {
             formCard.addView(act.label("End date (can only extend)"))
-            endInput = act.input(g.endDate ?: "")
+            endInput = act.dateInput(g.endDate ?: "")
             formCard.addView(endInput)
             formCard.addView(act.sub("Currently ends ${if (g.endDate != null) formatDate(g.endDate!!) else "—"}."))
         }
@@ -1006,7 +1006,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
                 }
             }
             closeCard.addView(act.label("Start date (YYYY-MM-DD)"))
-            val newStartInput = act.input(nextJan1(), InputType.TYPE_CLASS_DATETIME)
+            val newStartInput = act.dateInput("2027-01-02")
             closeCard.addView(newStartInput)
             closeCard.addView(act.label("Duration (days)"))
             val newDurInput = act.input("90", InputType.TYPE_CLASS_NUMBER)

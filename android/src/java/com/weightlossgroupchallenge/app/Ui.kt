@@ -2,6 +2,7 @@ package com.weightlossgroupchallenge.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -21,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.time.LocalDate
 
 /** Run on a background thread. */
 fun bg(work: () -> Unit) {
@@ -155,6 +157,34 @@ fun Context.input(hint: String, inputType: Int = InputType.TYPE_CLASS_TEXT): Edi
     val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     lp.setMargins(0, 0, 0, dp(4))
     e.layoutParams = lp
+    return e
+}
+
+/** Date field: looks exactly like a text input, but tapping it opens a
+ * native DatePickerDialog — the user never types a date or a dash, so a
+ * number keyboard can never strand them without one. The text is always
+ * YYYY-MM-DD, so existing validation keeps working as a backstop.
+ * Prefills [initialIso] as real text (not a hint) so untouched fields
+ * still read back their value. A blank initial opens the picker on today. */
+fun Context.dateInput(initialIso: String): EditText {
+    val e = input("")
+    if (initialIso.isNotBlank()) e.setText(initialIso)
+    e.isFocusable = false
+    e.isFocusableInTouchMode = false
+    e.isClickable = true
+    e.isLongClickable = false
+    e.setOnClickListener {
+        val cur = try {
+            parseISODate(e.text.toString().trim())
+        } catch (ex: Exception) {
+            LocalDate.now()
+        }
+        DatePickerDialog(
+            this,
+            { _, y, m, d -> e.setText(toISODate(LocalDate.of(y, m + 1, d))) },
+            cur.year, cur.monthValue - 1, cur.dayOfMonth
+        ).show()
+    }
     return e
 }
 

@@ -63,15 +63,27 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
 
     // Members first — weigh-ins and check-ins both live on the profile
     // (007), so the feed shows profile activity of this group's members.
+    // Feed rule (v1.0.31): an entry only shows if it happened at or after
+    // that member joined THIS group — a new group's feed starts fresh, and
+    // a late joiner's old history never floods the feed. Joined entries
+    // stay: their timestamp IS joined_at.
     const { data: memberRows } = await supabase
       .from('group_members')
-      .select('user_id')
+      .select('user_id, joined_at')
       .eq('group_id', group.id)
-    const memberIds = ((memberRows ?? []) as { user_id: string }[]).map((r) => r.user_id)
+    const joinedAt: Record<string, string> = {}
+    for (const r of ((memberRows ?? []) as { user_id: string; joined_at: string }[])) {
+      joinedAt[r.user_id] = r.joined_at
+    }
+    const memberIds = Object.keys(joinedAt)
+    const inGroup = (userId: string, at: string) => {
+      const j = joinedAt[userId]
+      return !j || Date.parse(at) >= Date.parse(j)
+    }
 
     const { data: weighIns, error: wError } = await supabase
       .from('solo_weigh_ins')
-      .select('id, recorded_at, weighed_on, weight_kg, profiles(display_name)')
+      .select('id, user_id, recorded_at, weighed_on, weight_kg, profiles(display_name)')
       .in('user_id', memberIds)
       .gte('weighed_on', group.start_date)
       .order('weighed_on', { ascending: false })
@@ -84,6 +96,7 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
     for (const w of (weighIns ?? []) as unknown as (ProfileWeighIn & {
       profiles: { display_name: string } | null
     })[]) {
+      if (!inGroup(w.user_id, w.recorded_at)) continue
       merged.push({
         kind: 'weigh-in',
         id: `w-${w.id}`,
@@ -95,7 +108,7 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
 
     const { data: checkIns } = await supabase
       .from('profile_check_ins')
-      .select('id, checked_in_at, activity, gym_name, custom_label, profiles!profile_check_ins_user_id_fkey(display_name)')
+      .select('id, user_id, checked_in_at, activity, gym_name, custom_label, profiles!profile_check_ins_user_id_fkey(display_name)')
       .in('user_id', memberIds)
       .order('checked_in_at', { ascending: false })
       .limit(FEED_LIMIT)
@@ -103,6 +116,7 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
       profiles: { display_name: string } | null
     })[]
     for (const c of checkInList) {
+      if (!inGroup(c.user_id, c.checked_in_at)) continue
       merged.push({
         kind: 'check-in',
         id: `c-${c.id}`,
@@ -127,8 +141,10 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
         profiles: { display_name: string } | null
       })[]) {
         const name = f.profiles?.display_name ?? 'Member'
-        merged.push({ kind: 'fast-start', id: `fs-${f.id}`, at: f.started_at, name })
-        if (f.ended_at) {
+        if (inGroup(f.user_id, f.started_at)) {
+          merged.push({ kind: 'fast-start', id: `fs-${f.id}`, at: f.started_at, name })
+        }
+        if (f.ended_at && inGroup(f.user_id, f.ended_at)) {
           merged.push({ kind: 'fast-end', id: `fe-${f.id}`, at: f.ended_at, name })
         }
       }
@@ -170,7 +186,7 @@ export default function ActivityFeed({ group, user, profileUnitPref }: Props) {
         weight_kg: w.weight_kg,
         recorded_at: w.recorded_at,
         display_name: w.profiles?.display_name ?? null,
-      }))
+      })).filter((w) => inGroup(w.user_id, w.recorded_at))
       const unit: 'lbs' | 'kg' = profileUnitPref === 'kg' ? 'kg' : 'lbs'
       for (const result of computeWeekResults(weekRows, group.start_date, unit)) {
         merged.push({

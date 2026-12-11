@@ -747,20 +747,31 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             // group's members.
             val membersRes = act.api.listMembers(g.id)
             val memberIds = if (membersRes is Res.Ok) membersRes.v.map { it.userId } else emptyList()
+            // Feed rule (v1.0.31): an entry only shows if it happened at or
+            // after that member joined THIS group — a new group's feed starts
+            // fresh, and a late joiner's old history never floods the feed.
+            // Joined entries stay: their timestamp IS joined_at. Timestamps
+            // are ISO-8601 from PostgREST, so plain string comparison works
+            // (the feed already sorts by the same strings).
+            val joinedAt = if (membersRes is Res.Ok) membersRes.v.associate { it.userId to it.joinedAt } else emptyMap()
+            fun inGroup(userId: String, at: String): Boolean {
+                val j = joinedAt[userId] ?: return true
+                return at >= j
+            }
             val merged = ArrayList<FeedItem>()
             var feedErr: String? = null
             when (val r = act.api.profileWeighInsFeed(memberIds, g.startDate)) {
-                is Res.Ok -> for (w in r.v) merged.add(FeedItem("weigh-in", "w-${w.id}", w.recordedAt, w.displayName ?: "Member", weightKg = w.weightKg))
+                is Res.Ok -> for (w in r.v) if (inGroup(w.userId, w.recordedAt)) merged.add(FeedItem("weigh-in", "w-${w.id}", w.recordedAt, w.displayName ?: "Member", weightKg = w.weightKg))
                 is Res.Err -> feedErr = r.msg
             }
             when (val r = act.api.checkInsFeed(memberIds)) {
-                is Res.Ok -> for (c in r.v) merged.add(FeedItem("check-in", "c-${c.id}", c.checkedInAt, c.displayName, activity = c.activity, gymName = c.gymName, customLabel = c.customLabel, checkInId = c.id))
+                is Res.Ok -> for (c in r.v) if (inGroup(c.userId, c.checkedInAt)) merged.add(FeedItem("check-in", "c-${c.id}", c.checkedInAt, c.displayName, activity = c.activity, gymName = c.gymName, customLabel = c.customLabel, checkInId = c.id))
                 is Res.Err -> if (feedErr == null) feedErr = r.msg
             }
             when (val r = act.api.fastsFor(memberIds)) {
                 is Res.Ok -> for (f in r.v) {
-                    merged.add(FeedItem("fast-start", "fs-${f.id}", f.startedAt, f.displayName))
-                    if (f.endedAt != null) merged.add(FeedItem("fast-end", "fe-${f.id}", f.endedAt, f.displayName))
+                    if (inGroup(f.userId, f.startedAt)) merged.add(FeedItem("fast-start", "fs-${f.id}", f.startedAt, f.displayName))
+                    if (f.endedAt != null && inGroup(f.userId, f.endedAt)) merged.add(FeedItem("fast-end", "fe-${f.id}", f.endedAt, f.displayName))
                 }
                 is Res.Err -> {}
             }
@@ -771,7 +782,7 @@ class GroupDetailScreen(private val act: MainActivity, private val groupId: Stri
             // from profile weigh-ins on render — no new tables. Only weeks
             // with actual weigh-ins (and a computable change) get a card.
             when (val r = act.api.profileWeighInsFeed(memberIds, g.startDate, 500)) {
-                is Res.Ok -> for (wr in computeWeekResults(r.v, g.startDate, unitPref)) {
+                is Res.Ok -> for (wr in computeWeekResults(r.v.filter { inGroup(it.userId, it.recordedAt) }, g.startDate, unitPref)) {
                     merged.add(FeedItem("week-result", "wr-${wr.week}", wr.at, "Week ${wr.week} results${if (wr.current) " so far" else ""}", weekResult = wr))
                 }
                 is Res.Err -> {}

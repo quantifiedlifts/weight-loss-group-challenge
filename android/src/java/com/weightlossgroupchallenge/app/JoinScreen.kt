@@ -70,7 +70,13 @@ class JoinScreen(private val act: MainActivity, private val token: String) : Scr
                         joinBtn.isEnabled = false
                         bg {
                             when (val r = act.api.joinByToken(token)) {
-                                is Res.Ok -> ui { act.replaceAll(GroupDetailScreen(act, r.v)) }
+                                is Res.Ok -> ui {
+                                    // Keep My Groups underneath so the
+                                    // system back button returns there
+                                    // instead of closing the app.
+                                    act.replaceAll(GroupsScreen(act))
+                                    act.push(GroupDetailScreen(act, r.v))
+                                }
                                 is Res.Err -> ui { joinBtn.isEnabled = true; joinErr.showError(r.msg) }
                             }
                         }

@@ -304,7 +304,10 @@ class MainActivity : Activity() {
         pendingRecoveryTokens = null
         if (tokens != null) {
             if (supa.setRecoverySession(tokens.first, tokens.second)) {
-                replaceAll(ResetPasswordScreen(this))
+                // Reset screen sits on top of sign-in so system back
+                // returns there instead of closing the app.
+                replaceAll(AuthScreen(this))
+                push(ResetPasswordScreen(this))
             } else {
                 toast("That reset link could not be used — request a new reset email.")
                 replaceAll(AuthScreen(this))
@@ -314,7 +317,7 @@ class MainActivity : Activity() {
         if (code != null) {
             bg {
                 when (supa.exchangeRecoveryCode(code)) {
-                    is Res.Ok -> ui { replaceAll(ResetPasswordScreen(this)) }
+                    is Res.Ok -> ui { replaceAll(AuthScreen(this)); push(ResetPasswordScreen(this)) }
                     is Res.Err -> ui {
                         toast("That reset link could not be used — request a new reset email.")
                         replaceAll(AuthScreen(this))
@@ -334,8 +337,10 @@ class MainActivity : Activity() {
         if (!supa.signedIn) {
             val token = pendingJoinToken
             pendingJoinToken = null
-            if (token != null) replaceAll(JoinScreen(this, token))
-            else replaceAll(AuthScreen(this))
+            // Sign-in stays underneath so system back from the invite
+            // returns there instead of closing the app.
+            replaceAll(AuthScreen(this))
+            if (token != null) push(JoinScreen(this, token))
             return
         }
         // Try to refresh the session, then load the profile.
@@ -351,8 +356,10 @@ class MainActivity : Activity() {
                 loadProfileThen {
                     val token = pendingJoinToken
                     pendingJoinToken = null
-                    if (token != null) replaceAll(JoinScreen(this, token))
-                    else replaceAll(GroupsScreen(this))
+                    // My Groups stays underneath so system back from the
+                    // invite returns there instead of closing the app.
+                    replaceAll(GroupsScreen(this))
+                    if (token != null) push(JoinScreen(this, token))
                 }
             }
         }

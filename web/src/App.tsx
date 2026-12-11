@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import AuthForm from './components/AuthForm'
@@ -26,12 +26,38 @@ type View =
 /** Deep link: /join/<invite-token> (plan §6c). Group pages are also
  * addressable: /group/<id> so a refresh restores the group instead of
  * dropping back to the groups list. */
-function initialView(): View {
-  const m = window.location.pathname.match(/^\/join\/([A-Za-z0-9]+)\/?$/)
+function viewFromPath(pathname: string, session: Session | null): View {
+  const m = pathname.match(/^\/join\/([A-Za-z0-9]+)\/?$/)
   if (m) return { name: 'join', token: m[1] }
-  const g = window.location.pathname.match(/^\/group\/([A-Za-z0-9-]+)\/?$/)
+  const g = pathname.match(/^\/group\/([A-Za-z0-9-]+)\/?$/)
   if (g) return { name: 'group', groupId: g[1] }
-  return { name: 'landing' }
+  return session ? { name: 'groups' } : { name: 'landing' }
+}
+
+function initialView(): View {
+  return viewFromPath(window.location.pathname, null)
+}
+
+/** Guard for views read back out of history.state on popstate. */
+function isView(v: unknown): v is View {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  switch (o.name) {
+    case 'landing':
+    case 'demo':
+    case 'groups':
+    case 'profile':
+    case 'create':
+      return true
+    case 'auth':
+      return o.mode === 'signin' || o.mode === 'signup'
+    case 'group':
+      return typeof o.groupId === 'string'
+    case 'join':
+      return typeof o.token === 'string'
+    default:
+      return false
+  }
 }
 
 /**
@@ -123,10 +149,54 @@ export default function App() {
     if (supabase) await supabase.auth.signOut()
   }
 
-  function goGroups() {
-    window.history.replaceState(null, '', '/')
-    setView({ name: 'groups' })
+  /**
+   * Screen-level navigation. Every screen change pushes a history entry
+   * (back actions replace instead) carrying the view in state, so the
+   * browser/PWA back button walks back through the app: back from a group
+   * returns to My Groups, back from My Groups exits to the previous site.
+   * Tab switches inside a group never call this — they are in-screen state.
+   */
+  function navigate(v: View, replace = false) {
+    const url =
+      v.name === 'group'
+        ? `/group/${v.groupId}`
+        : v.name === 'join'
+          ? `/join/${v.token}`
+          : '/'
+    if (replace) window.history.replaceState({ view: v }, '', url)
+    else window.history.pushState({ view: v }, '', url)
+    setView(v)
   }
+
+  function goGroups() {
+    navigate({ name: 'groups' }, true)
+  }
+
+  // Browser/PWA back button: restore the view from the history entry.
+  // Entries made before this change carry no state, so fall back to the URL.
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const st = (e.state ?? {}) as { view?: unknown }
+      setView(isView(st.view) ? st.view : viewFromPath(window.location.pathname, session))
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session])
+
+  // Fresh sign-in (or first load with a saved session): make My Groups the
+  // current history entry, so browser back from it exits the site instead
+  // of reopening the sign-in screen.
+  const prevSession = useRef<Session | null>(null)
+  useEffect(() => {
+    if (session && !prevSession.current) {
+      if (view.name === 'auth' || view.name === 'demo' || view.name === 'landing') {
+        navigate({ name: 'groups' }, true)
+      }
+    }
+    prevSession.current = session
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session])
 
   return (
     <div className="app">
@@ -163,7 +233,7 @@ export default function App() {
           </button>
           {session && (
             <>
-              <button className="link-btn" type="button" onClick={() => { if (view.name !== 'profile') setView({ name: 'profile' }) }}>
+              <button className="link-btn" type="button" onClick={() => { if (view.name !== 'profile') navigate({ name: 'profile' }) }}>
                 Profile
               </button>
               <button className="link-btn" type="button" onClick={signOut}>
@@ -172,7 +242,7 @@ export default function App() {
             </>
           )}
           {!session && view.name !== 'auth' && (
-            <button className="link-btn" type="button" onClick={() => setView({ name: 'auth', mode: 'signin' })}>
+            <button className="link-btn" type="button" onClick={() => navigate({ name: 'auth', mode: 'signin' })}>
               Sign in
             </button>
           )}
@@ -238,7 +308,7 @@ export default function App() {
         <ResetPassword
           onDone={() => {
             setRecovery(false)
-            setView({ name: 'groups' })
+            navigate({ name: 'groups' }, true)
           }}
         />
       ) : view.name === 'join' ? (
@@ -246,8 +316,7 @@ export default function App() {
           token={view.token}
           session={session}
           onJoined={(groupId) => {
-            window.history.replaceState(null, '', `/group/${groupId}`)
-            setView({ name: 'group', groupId })
+            navigate({ name: 'group', groupId })
           }}
           onBack={goGroups}
         />
@@ -255,13 +324,13 @@ export default function App() {
         view.name === 'auth' ? (
           <AuthForm
             initialMode={view.mode}
-            onBack={() => setView({ name: 'landing' })}
-            onDemo={() => setView({ name: 'demo' })}
+            onBack={() => navigate({ name: 'landing' }, true)}
+            onDemo={() => navigate({ name: 'demo' })}
           />
         ) : view.name === 'demo' ? (
           <DemoGroup
-            onBack={() => setView({ name: 'landing' })}
-            onCreateAccount={() => setView({ name: 'auth', mode: 'signup' })}
+            onBack={() => navigate({ name: 'landing' }, true)}
+            onCreateAccount={() => navigate({ name: 'auth', mode: 'signup' })}
           />
         ) : (
           <>
@@ -271,18 +340,17 @@ export default function App() {
               </div>
             )}
             <LandingPage
-              onSignIn={() => setView({ name: 'auth', mode: 'signin' })}
-              onCreateAccount={() => setView({ name: 'auth', mode: 'signup' })}
+              onSignIn={() => navigate({ name: 'auth', mode: 'signin' })}
+              onCreateAccount={() => navigate({ name: 'auth', mode: 'signup' })}
             />
           </>
         )
       ) : view.name === 'create' ? (
         <CreateGroup
           onCreated={(groupId) => {
-            window.history.replaceState(null, '', `/group/${groupId}`)
-            setView({ name: 'group', groupId })
+            navigate({ name: 'group', groupId })
           }}
-          onCancel={() => setView({ name: 'groups' })}
+          onCancel={() => navigate({ name: 'groups' }, true)}
         />
       ) : view.name === 'group' ? (
         <GroupDetail
@@ -303,13 +371,11 @@ export default function App() {
         <MyGroups
           user={session.user}
           onOpenGroup={(groupId) => {
-            window.history.replaceState(null, '', `/group/${groupId}`)
-            setView({ name: 'group', groupId })
+            navigate({ name: 'group', groupId })
           }}
-          onCreateGroup={() => setView({ name: 'create' })}
+          onCreateGroup={() => navigate({ name: 'create' })}
           onJoinByLink={(token) => {
-            window.history.replaceState(null, '', `/join/${token}`)
-            setView({ name: 'join', token })
+            navigate({ name: 'join', token })
           }}
         />
       )}

@@ -27,13 +27,10 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
         val passInput = act.input("At least 6 characters", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         passInput.setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
         val submit = act.primaryBtn("Sign in") {}
+        // Big secondary "Create an account" button (v1.0.32): full width, same
+        // size as Sign in, directly under it. Shown in signin mode only.
+        val createAccountBtn = act.secondaryBtn("Create an account") {}
         val switchRow = act.row()
-        val switchSignUp = act.linkBtn("Create an account") {}
-        val switchSep = act.sub("·", 15f)
-        switchSep.layoutParams = android.widget.LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        )
         val switchForgot = act.linkBtn("Forgot password?") {}
         val switchSignIn = act.linkBtn("Already have an account? Sign in") {}
         val backToSignIn = act.linkBtn("Back to sign in") {}
@@ -53,11 +50,10 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
                 "forgot" -> "Send reset email"
                 else -> "Sign in"
             }
+            createAccountBtn.visibility = if (mode == "signin") View.VISIBLE else View.GONE
             switchRow.removeAllViews()
             when (mode) {
                 "signin" -> {
-                    switchRow.addView(switchSignUp)
-                    switchRow.addView(switchSep)
                     switchRow.addView(switchForgot)
                 }
                 "signup" -> switchRow.addView(switchSignIn)
@@ -76,7 +72,7 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
             }
         }
 
-        switchSignUp.setOnClickListener { mode = "signup"; refresh() }
+        createAccountBtn.setOnClickListener { mode = "signup"; refresh() }
         switchForgot.setOnClickListener { mode = "forgot"; refresh() }
         switchSignIn.setOnClickListener { mode = "signin"; refresh() }
         backToSignIn.setOnClickListener { mode = "signin"; refresh() }
@@ -180,6 +176,7 @@ class AuthScreen(private val act: MainActivity, startMode: String = "signin") : 
         card.addView(passLabel)
         card.addView(passInput)
         card.addView(submit)
+        card.addView(createAccountBtn)
         card.addView(switchRow)
         card.addView(act.secondaryBtn("Look around first — try the demo") { act.push(DemoGroupScreen(act)) })
         refresh()

@@ -174,17 +174,17 @@ export default function AuthForm({ initialMode, onBack, onDemo }: Props) {
         </button>
       </form>
 
+      {mode === 'signin' && (
+        <button className="btn btn-secondary" type="button" onClick={() => setMode('signup')}>
+          Create an account
+        </button>
+      )}
+
       <div style={{ marginTop: 16, fontSize: 15 }}>
         {mode === 'signin' && (
-          <>
-            <button className="link-btn" type="button" onClick={() => setMode('signup')}>
-              Create an account
-            </button>
-            {' · '}
-            <button className="link-btn" type="button" onClick={() => setMode('forgot')}>
-              Forgot password?
-            </button>
-          </>
+          <button className="link-btn" type="button" onClick={() => setMode('forgot')}>
+            Forgot password?
+          </button>
         )}
         {mode === 'signup' && (
           <button className="link-btn" type="button" onClick={() => setMode('signin')}>
